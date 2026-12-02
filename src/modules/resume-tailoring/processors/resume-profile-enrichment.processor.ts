@@ -168,7 +168,11 @@ export class ResumeProfileEnrichmentProcessor implements OnModuleInit {
       .update(QueueMessage)
       .set({
         ...updateData,
-        attempts: () => 'attempts + 1',
+        // An attempt begins only when processing starts; completing or failing
+        // that same attempt must not count again.
+        ...(status === QueueMessageStatus.PROCESSING && {
+          attempts: () => 'attempts + 1',
+        }),
       })
       .where('id = :id', { id: queueMessageId })
       .execute();
