@@ -10,7 +10,9 @@ export default defineRailway(() => {
     healthcheck: "/api/v1/health",
     healthcheckTimeout: 100,
     preDeploy: "npm run migration:run:prod",
-    deploy: { restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 3 },
+    // restartPolicyType is omitted on purpose: Railway defaults to ON_FAILURE and
+    // reports that default as null, so setting it explicitly shows as permanent drift.
+    deploy: { restartPolicyMaxRetries: 3 },
     replicas: { "us-west2": 1 },
     domains: ["api.tairly.com"],
   });
