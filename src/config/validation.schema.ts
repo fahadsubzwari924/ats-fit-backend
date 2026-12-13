@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { CORS_ORIGIN_PATTERN, DEFAULT_CORS_ORIGIN } from './cors-origins';
 
 export const validationSchema = Joi.object({
   NODE_ENV: Joi.string()
@@ -39,7 +40,10 @@ export const validationSchema = Joi.object({
   // JWT configuration
   JWT_SECRET: Joi.string().required(),
   JWT_EXPIRES_IN: Joi.string().default('24h'),
-  CORS_ORIGIN: Joi.string().uri().default('http://localhost:4200'),
+  // One or more origins, separated by commas
+  CORS_ORIGIN: Joi.string()
+    .pattern(CORS_ORIGIN_PATTERN, 'comma-separated origins')
+    .default(DEFAULT_CORS_ORIGIN),
 
   // AWS configuration
   AWS_REGION: Joi.string().required(),
@@ -86,7 +90,7 @@ export const validationSchema = Joi.object({
   BREVO_TEMPLATE_ID_BETA_POST_EXPIRY_FOLLOWUP: Joi.number().optional(),
   BREVO_TEMPLATE_ID_BETA_DAY3_CHECKIN: Joi.number().optional(),
 
-  // Contact form: where owner notifications are sent (falls back to first ADMIN_EMAILS entry)
+  // Contact form: where owner notifications are sent (falls back to info@tairly.com)
   CONTACT_NOTIFICATION_EMAIL: Joi.string().email().optional(),
 
   // Frontend URL (used to build reset links in emails)
