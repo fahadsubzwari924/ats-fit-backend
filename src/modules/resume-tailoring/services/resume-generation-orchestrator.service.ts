@@ -151,7 +151,7 @@ export class ResumeGenerationOrchestratorService {
     const relevancePromise = this.resolveRelevanceProfile(input)
       .then((profile) =>
         this.jobRelevanceService.score({
-          userId: input.userContext?.userId ?? null,
+          userContext: input.userContext ?? null,
           profile,
           jobPosition: input.jobPosition,
           companyName: input.companyName,
@@ -245,7 +245,7 @@ export class ResumeGenerationOrchestratorService {
   ): Promise<JobRelevanceResult> {
     const profile = await this.resolveRelevanceProfile(input);
     return this.jobRelevanceService.score({
-      userId: input.userContext?.userId ?? null,
+      userContext: input.userContext ?? null,
       profile,
       jobPosition: input.jobPosition,
       companyName: input.companyName,
@@ -292,16 +292,25 @@ export class ResumeGenerationOrchestratorService {
         kind: 'enriched',
         profileVersion: enriched.version,
         content: enriched.enrichedContent,
+        extractId: enriched.extractedResumeContentId,
       };
     }
 
     const extracted =
       await this.resumeContentService.getActiveExtractedContent(userId);
     if (extracted?.structuredContent) {
-      return { kind: 'extracted', content: extracted.structuredContent };
+      return {
+        kind: 'extracted',
+        content: extracted.structuredContent,
+        extractId: extracted.id,
+      };
     }
     if (extracted?.extractedText?.trim()) {
-      return { kind: 'raw-text', text: extracted.extractedText };
+      return {
+        kind: 'raw-text',
+        text: extracted.extractedText,
+        extractId: extracted.id,
+      };
     }
 
     return { kind: 'none' };

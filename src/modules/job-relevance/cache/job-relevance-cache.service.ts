@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import type IORedis from 'ioredis';
 import { JOB_RELEVANCE_CONSTANTS } from '../constants/job-relevance.constants';
 import type { JobRelevanceResult } from '../interfaces/job-relevance.interface';
+import type { JobRelevanceCacheScope } from '../interfaces/job-relevance-cache-scope.interface';
 
 @Injectable()
 export class JobRelevanceCacheService {
@@ -13,10 +14,14 @@ export class JobRelevanceCacheService {
     private readonly redis: IORedis,
   ) {}
 
-  buildKey(profileVersion: number, jobDescription: string): string {
+  buildKey(scope: JobRelevanceCacheScope, jobDescription: string): string {
+    const { KEY_PREFIX, ANONYMOUS_USER_SEGMENT, NO_EXTRACT_SEGMENT } =
+      JOB_RELEVANCE_CONSTANTS.CACHE;
     const normalized = jobDescription.trim().replace(/\s+/g, ' ').toLowerCase();
     const hash = createHash('sha1').update(normalized).digest('hex');
-    return `${JOB_RELEVANCE_CONSTANTS.CACHE.KEY_PREFIX}:${profileVersion}:${hash}`;
+    const userSegment = scope.userId ?? ANONYMOUS_USER_SEGMENT;
+    const extractSegment = scope.extractId ?? NO_EXTRACT_SEGMENT;
+    return `${KEY_PREFIX}:${userSegment}:${extractSegment}:${scope.profileVersion}:${hash}`;
   }
 
   async get(key: string): Promise<JobRelevanceResult | null> {

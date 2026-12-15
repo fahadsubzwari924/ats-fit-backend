@@ -97,7 +97,7 @@ export class BatchTailoringV2Service {
 
     if (!args.acknowledgeLowFit) {
       const relevances = await this.runPreflightRelevance(
-        args.userContext.userId,
+        args.userContext,
         args.jobs,
       );
       const hasLowFit = relevances.some(
@@ -197,20 +197,21 @@ export class BatchTailoringV2Service {
         kind: 'enriched',
         profileVersion: enriched.version,
         content: enriched.enrichedContent,
+        extractId: enriched.extractedResumeContentId,
       };
     }
     return { kind: 'none' };
   }
 
   private async runPreflightRelevance(
-    userId: string,
+    userContext: UserContext,
     jobs: BatchJobItemDto[],
   ): Promise<JobRelevanceResult[]> {
-    const profile = await this.resolveRelevanceProfile(userId);
+    const profile = await this.resolveRelevanceProfile(userContext.userId);
     return Promise.all(
       jobs.map((job) =>
         this.jobRelevanceService.score({
-          userId,
+          userContext,
           profile,
           jobPosition: job.jobPosition,
           companyName: job.companyName,
