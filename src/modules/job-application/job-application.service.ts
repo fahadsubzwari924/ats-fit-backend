@@ -26,6 +26,7 @@ import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
 import { JOB_APPLICATION_FIELD_CONFIG } from './config/field-selection.config';
 import { resolveAppliedAtOnCreate } from './utils/resolve-applied-at-on-create';
+import { resolveAppliedAtOnStatusChange } from './utils/resolve-applied-at-on-status-change';
 import { appendStatusHistoryIfChanged } from './services/job-application-status-history.helper';
 import type { IJobApplicationStatusHistoryEntry } from './interfaces/job-application-status-history.interface';
 import type { ITrackTailoringApplication } from './interfaces/track-tailoring-application.interface';
@@ -337,6 +338,11 @@ export class JobApplicationService {
         : application.metadata;
 
       const dateFields: Partial<JobApplication> = {};
+      const defaultAppliedAt = resolveAppliedAtOnStatusChange(
+        application,
+        data,
+      );
+      if (defaultAppliedAt) dateFields.applied_at = defaultAppliedAt;
       if (data.applied_at)
         dateFields.applied_at = new Date(data.applied_at as string);
       if (data.application_deadline)
