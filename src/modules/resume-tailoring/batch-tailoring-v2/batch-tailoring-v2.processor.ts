@@ -18,6 +18,7 @@ import {
   BATCH_V2_WORKER_CONCURRENCY,
 } from './constants/batch-tailoring-v2.constants';
 import type { BatchJobPayloadV2 } from './interfaces/batch-job-payload.interface';
+import type { BatchJobError } from '../interfaces/batch-job-error.interface';
 
 /**
  * Batch Tailoring V2 Processor
@@ -194,7 +195,25 @@ export class BatchTailoringV2Processor {
         acknowledgeLowFit: job.data.acknowledgeLowFit,
       });
 
-      if (result.kind !== 'pdf') return;
+      if (result.kind !== 'pdf') {
+        // The relevance gate stopped this job (low fit, not acknowledged).
+        // Without this the job stays in `optimizing` and the batch never
+        // finishes.
+        this.logger.warn(
+          JSON.stringify({
+            event: 'batch_v2.job_low_fit',
+            ...this.buildLogContext(job.data, {
+              relevanceScore: result.relevance.score,
+            }),
+          }),
+        );
+        await this.recordJobFailure(
+          job.data,
+          this.errorClassifier.buildLowFitEnvelope(result.relevance.score),
+          startedAt,
+        );
+        return;
+      }
 
       // Stage 3: finalizing
       try {
@@ -325,7 +344,6 @@ export class BatchTailoringV2Processor {
       // never throws — it returns `UNKNOWN` if it can't categorize — so this
       // path is safe to call unconditionally inside the catch block.
       const envelope = this.errorClassifier.classify(error);
-      const envelopeJson = JSON.stringify(envelope);
 
       // Keep the raw cause loggable for ops without leaking it to the user-
       // facing envelope. `technicalDetail` is a short structured string
@@ -344,65 +362,79 @@ export class BatchTailoringV2Processor {
         error instanceof Error ? error.stack : undefined,
       );
 
-      try {
-        await this.jobRepo.update(
-          { id: batchJobId },
-          {
-            state: 'failed',
-            // The column stays `text` — we JSON-encode the envelope so legacy
-            // plain-string rows and new JSON rows coexist without a migration.
-            // The service-layer mapper detects shape at read time.
-            error_message: envelopeJson,
-            completed_at: new Date(),
-          },
-        );
-      } catch (failurePersistError) {
-        // Secondary write — original failure already logged above. Log the
-        // secondary so we know the row was never marked failed; otherwise
-        // the batch will appear stuck in 'optimizing' forever.
-        this.logProcessorError(
-          'batch_v2.failure_persist_failed',
-          job.data,
-          failurePersistError,
-          { originalCategory: envelope.category },
-        );
-      }
+      await this.recordJobFailure(job.data, envelope, startedAt);
+    }
+  }
 
-      try {
-        await this.bumpRunCounters(batchId, { failed: 1 });
-      } catch (bumpError) {
-        this.logProcessorError(
-          'batch_v2.bump_run_counters_failed',
-          job.data,
-          bumpError,
-          { delta: { failed: 1 } },
-        );
-      }
-
-      await this.safeEmit(
-        batchId,
-        BATCH_V2_SSE_EVENT_NAMES.JOB_FAILED,
+  /**
+   * Persist a failed job, bump the run's failed counter, emit JOB_FAILED and
+   * finish the batch if this was its last job. Every step is best-effort and
+   * logged, so one failed write never leaves the batch stuck.
+   */
+  private async recordJobFailure(
+    jobData: BatchJobPayloadV2,
+    envelope: BatchJobError,
+    startedAt: number,
+  ): Promise<void> {
+    const { batchId, batchJobId, jobIndex } = jobData;
+    try {
+      await this.jobRepo.update(
+        { id: batchJobId },
         {
-          batchId,
-          // DB UUID is the stable cross-attempt identifier — the FE keys its
-          // retry button off this value. `jobIndex` stays alongside for legacy
-          // index-based matching.
-          jobId: batchJobId,
-          jobIndex,
-          error: envelope,
+          state: 'failed',
+          // The column stays `text` — we JSON-encode the envelope so legacy
+          // plain-string rows and new JSON rows coexist without a migration.
+          // The service-layer mapper detects shape at read time.
+          error_message: JSON.stringify(envelope),
+          completed_at: new Date(),
         },
-        job.data,
       );
+    } catch (failurePersistError) {
+      // Secondary write — the original failure is logged by the caller. Log
+      // the secondary so we know the row was never marked failed; otherwise
+      // the batch will appear stuck in 'optimizing' forever.
+      this.logProcessorError(
+        'batch_v2.failure_persist_failed',
+        jobData,
+        failurePersistError,
+        { originalCategory: envelope.category },
+      );
+    }
 
-      try {
-        await this.maybeFinishBatch(batchId, startedAt);
-      } catch (finishError) {
-        this.logProcessorError(
-          'batch_v2.maybe_finish_failed',
-          job.data,
-          finishError,
-        );
-      }
+    try {
+      await this.bumpRunCounters(batchId, { failed: 1 });
+    } catch (bumpError) {
+      this.logProcessorError(
+        'batch_v2.bump_run_counters_failed',
+        jobData,
+        bumpError,
+        { delta: { failed: 1 } },
+      );
+    }
+
+    await this.safeEmit(
+      batchId,
+      BATCH_V2_SSE_EVENT_NAMES.JOB_FAILED,
+      {
+        batchId,
+        // DB UUID is the stable cross-attempt identifier — the FE keys its
+        // retry button off this value. `jobIndex` stays alongside for legacy
+        // index-based matching.
+        jobId: batchJobId,
+        jobIndex,
+        error: envelope,
+      },
+      jobData,
+    );
+
+    try {
+      await this.maybeFinishBatch(batchId, startedAt);
+    } catch (finishError) {
+      this.logProcessorError(
+        'batch_v2.maybe_finish_failed',
+        jobData,
+        finishError,
+      );
     }
   }
 

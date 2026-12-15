@@ -26,6 +26,7 @@ import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
 import { JOB_APPLICATION_FIELD_CONFIG } from './config/field-selection.config';
 import { resolveAppliedAtOnCreate } from './utils/resolve-applied-at-on-create';
+import { resolveAppliedAtOnStatusChange } from './utils/resolve-applied-at-on-status-change';
 import { appendStatusHistoryIfChanged } from './services/job-application-status-history.helper';
 import type { IJobApplicationStatusHistoryEntry } from './interfaces/job-application-status-history.interface';
 import type { ITrackTailoringApplication } from './interfaces/track-tailoring-application.interface';
@@ -119,7 +120,7 @@ export class JobApplicationService {
         job_description: data.job_description,
         application_source: data.application_source,
         status: initialStatus,
-        applied_at: resolveAppliedAtOnCreate(data),
+        applied_at: resolveAppliedAtOnCreate(data, initialStatus),
         resume_generation_id: data.resume_generation_id,
         resume_content: data.resume_content,
         job_url: data.job_url,
@@ -337,6 +338,11 @@ export class JobApplicationService {
         : application.metadata;
 
       const dateFields: Partial<JobApplication> = {};
+      const defaultAppliedAt = resolveAppliedAtOnStatusChange(
+        application,
+        data,
+      );
+      if (defaultAppliedAt) dateFields.applied_at = defaultAppliedAt;
       if (data.applied_at)
         dateFields.applied_at = new Date(data.applied_at as string);
       if (data.application_deadline)
@@ -488,6 +494,8 @@ export class JobApplicationService {
    * Auto-track a job application after a successful resume tailoring.
    *
    * Single source of truth for "generated resume becomes tracked application".
+   * The row enters as `wishlist` (Saved) with no `applied_at`; the user marks
+   * it Applied later.
    * Idempotent via the partial unique index
    * `uq_job_applications_resume_generation_id` — duplicate-key violations are
    * swallowed so the same tailoring (retried batch job, double-fire from
@@ -510,9 +518,8 @@ export class JobApplicationService {
         job_position: input.jobPosition,
         job_description: input.jobDescription,
         application_source: ApplicationSource.TAILORED_RESUME,
-        status: ApplicationStatus.APPLIED,
+        status: ApplicationStatus.WISHLIST,
         resume_generation_id: input.resumeGenerationId,
-        applied_at: new Date().toISOString(),
       });
     } catch (error) {
       if (this.isUniqueResumeGenerationConflict(error)) {
@@ -560,10 +567,11 @@ export class JobApplicationService {
       throw new NotFoundException('User not found', ERROR_CODES.USER_NOT_FOUND);
     }
 
-    // Validate resume generation exists if provided
+    // Validate resume generation exists and belongs to the caller. Another
+    // user's id gets the same not-found error so existence is not revealed.
     if (payload.resume_generation_id) {
       const resumeGeneration = await this.resumeGenerationRepository.findOne({
-        where: { id: payload.resume_generation_id },
+        where: { id: payload.resume_generation_id, user_id: payload.user_id },
       });
       if (!resumeGeneration) {
         throw new NotFoundException(

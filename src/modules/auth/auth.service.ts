@@ -20,7 +20,10 @@ import {
   BetaInvite,
   BetaInviteStatus,
 } from '../../database/entities/beta-invite.entity';
-import { normalizeEmail } from '../beta-access/utils/email-normalize.util';
+import {
+  matchesEmailIgnoringCase,
+  normalizeEmail,
+} from '../../shared/utils/email-normalize.util';
 
 @Injectable()
 export class AuthService {
@@ -35,11 +38,12 @@ export class AuthService {
   ) {}
 
   async signUp(signUpDto: SignUpDto): Promise<SignInResponse> {
-    const { email, password } = signUpDto;
+    const email = normalizeEmail(signUpDto.email);
+    const { password } = signUpDto;
 
-    // Check if email already exists
+    // Check if email already exists (case-insensitive: legacy rows may be mixed-case)
     const existingUser = await this.userRepository.findOne({
-      where: { email },
+      where: { email: matchesEmailIgnoringCase(email) },
     });
     if (existingUser) {
       throw new BadRequestException(
@@ -53,6 +57,7 @@ export class AuthService {
 
     // Create and save user
     const user = this.mapper.toEntity(User, signUpDto, {
+      email,
       password: hashedPassword,
     });
     await this.userRepository.save(user);
@@ -93,7 +98,8 @@ export class AuthService {
    * @returns SignInResponse with user data and access token
    */
   async googleAuth(googlePayload: TokenPayload): Promise<SignInResponse> {
-    const { email, name } = googlePayload;
+    const { name } = googlePayload;
+    const email = googlePayload.email && normalizeEmail(googlePayload.email);
 
     if (!email) {
       throw new BadRequestException(
@@ -161,8 +167,8 @@ export class AuthService {
         'user.registration_type',
         'user.is_active',
       ])
-      .where('user.email = :email AND user.is_active = :active', {
-        email,
+      .where('LOWER(user.email) = :email AND user.is_active = :active', {
+        email: normalizeEmail(email),
         active: true,
       })
       .getOne();
@@ -202,7 +208,7 @@ export class AuthService {
    */
   private async findUserByEmail(email: string): Promise<User | null> {
     return await this.userRepository.findOne({
-      where: { email },
+      where: { email: matchesEmailIgnoringCase(email) },
       select: [
         'id',
         'email',

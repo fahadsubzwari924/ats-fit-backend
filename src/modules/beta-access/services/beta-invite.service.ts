@@ -15,7 +15,10 @@ import {
 import { User } from '../../../database/entities/user.entity';
 import { InviteBetaUsersDto } from '../dtos/invite-beta-users.dto';
 import { AdminListQueryDto } from '../dtos/admin-list-query.dto';
-import { normalizeEmail } from '../utils/email-normalize.util';
+import {
+  matchesEmailIgnoringCase,
+  normalizeEmail,
+} from '../../../shared/utils/email-normalize.util';
 import { generateBetaCode } from '../utils/beta-code-generator.util';
 import {
   DEFAULT_ACCESS_DAYS,
@@ -129,7 +132,7 @@ export class BetaInviteService {
 
       for (const invite of newInvites) {
         const existingUser = await this.userRepo.findOne({
-          where: { email: invite.email },
+          where: { email: matchesEmailIgnoringCase(invite.email) },
           select: ['full_name'],
         });
         await this.betaQueue.add('beta_invite_email', {

@@ -36,6 +36,10 @@ const CATEGORY_COPY: Record<
     headline: "We couldn't reach the AI service.",
     subline: 'Check your connection and tap retry, or try again in a moment.',
   },
+  LOW_FIT: {
+    headline: 'This job is a low fit for your resume, so we did not tailor it.',
+    subline: 'No credit was used. Check the fit details before trying again.',
+  },
   UNKNOWN: {
     headline: 'Something unexpected happened generating this resume.',
     subline: "Tap retry. If this keeps happening, let us know — we'll dig in.",
@@ -71,6 +75,18 @@ export class BatchJobErrorClassifierService {
       );
       return this.buildEnvelope('UNKNOWN', 'classifier-internal-error', true);
     }
+  }
+
+  /**
+   * Envelope for a job the relevance gate stopped (no PDF was produced).
+   * Not retryable: the same resume and job would score the same way.
+   */
+  buildLowFitEnvelope(relevanceScore: number): BatchJobError {
+    return this.buildEnvelope(
+      'LOW_FIT',
+      `relevanceScore=${relevanceScore}`,
+      false,
+    );
   }
 
   private classifyInternal(error: unknown): BatchJobError {
