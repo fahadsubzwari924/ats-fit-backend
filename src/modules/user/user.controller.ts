@@ -32,6 +32,7 @@ import { ResumeService } from '../resume-tailoring/services/resume.service';
 import { UserService } from './user.service';
 import { ResumeQueueService } from '../resume-tailoring/services/resume-queue.service';
 import { ResumeContentService } from '../resume-tailoring/services/resume-content.service';
+import { ResumeExtractionStatusDto } from '../resume-tailoring/dtos/resume-extraction-status.dto';
 import { ResumeProfileEnrichmentService } from '../resume-tailoring/services/resume-profile-enrichment.service';
 import {
   ProcessingStatusEnum,
@@ -429,12 +430,12 @@ export class UserController {
   @ApiResponse({
     status: 200,
     description: 'Processing status',
-    type: ExtractedResumeContent,
+    type: ResumeExtractionStatusDto,
   })
   async getProcessingStatus(
     @Param('processingId') processingId: string,
     @Req() request: RequestWithUserContext,
-  ): Promise<ExtractedResumeContent> {
+  ): Promise<ResumeExtractionStatusDto> {
     const userId = request?.userContext?.userId;
     if (!userId) {
       throw new BadRequestException(
@@ -443,11 +444,10 @@ export class UserController {
       );
     }
 
-    const processedResume =
-      await this.resumeContentService.getUserExtractedResumeById(
-        processingId,
-        userId,
-      );
+    const processedResume = await this.resumeContentService.getExtractionStatus(
+      processingId,
+      userId,
+    );
 
     if (!processedResume) {
       throw new NotFoundException(
