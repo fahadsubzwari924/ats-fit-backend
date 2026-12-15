@@ -7,10 +7,7 @@ import {
 } from '../../../database/entities/beta-invite.entity';
 import { User } from '../../../database/entities/user.entity';
 import { BetaStatusResponseDto } from '../dtos/beta-status-response.dto';
-
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
+import { normalizeEmail } from '../../../shared/utils/email-normalize.util';
 
 @Injectable()
 export class BetaStatusService {

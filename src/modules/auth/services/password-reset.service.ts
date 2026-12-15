@@ -9,6 +9,7 @@ import { PasswordResetToken } from '../../../database/entities/password-reset-to
 import { BrevoService } from '../../../shared/modules/external/services/brevo.service';
 import { BadRequestException } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
+import { matchesEmailIgnoringCase } from '../../../shared/utils/email-normalize.util';
 
 const TOKEN_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -42,7 +43,7 @@ export class PasswordResetService {
 
   async requestPasswordReset(email: string, ipAddress?: string): Promise<void> {
     const user = await this.userRepository.findOne({
-      where: { email: email.toLowerCase().trim(), is_active: true },
+      where: { email: matchesEmailIgnoringCase(email), is_active: true },
       select: ['id', 'email', 'full_name', 'registration_type'],
     });
 

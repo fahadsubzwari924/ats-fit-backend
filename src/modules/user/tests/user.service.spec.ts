@@ -1,9 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { FindOperator } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { UserService } from '../user.service';
 import { User, UserPlan } from '../../../database/entities/user.entity';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
+import { BetaEntitlementService } from '../../beta-access/services/beta-entitlement.service';
 
 const mockUserRepository = () => ({
   findOne: jest.fn(),
@@ -40,6 +42,7 @@ describe('UserService', () => {
           provide: RateLimitService,
           useFactory: mockRateLimitService,
         },
+        { provide: BetaEntitlementService, useValue: {} },
       ],
     }).compile();
 
@@ -100,6 +103,22 @@ describe('UserService', () => {
       await service.downgradeToFreemium('user-uuid-123');
 
       expect(userRepository.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('getUserByEmail', () => {
+    it('matches the email case-insensitively so legacy mixed-case rows are found', async () => {
+      userRepository.findOne.mockResolvedValue(null);
+
+      await service.getUserByEmail(' Alex@X.com ');
+
+      const { where } = userRepository.findOne.mock.calls[0][0];
+      expect(where.is_active).toBe(true);
+      expect(where.email).toBeInstanceOf(FindOperator);
+      expect(where.email.getSql('col')).toBe('LOWER(col) = :normalizedEmail');
+      expect(where.email.objectLiteralParameters).toEqual({
+        normalizedEmail: 'alex@x.com',
+      });
     });
   });
 });

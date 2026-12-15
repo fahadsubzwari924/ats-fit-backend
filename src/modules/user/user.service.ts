@@ -13,6 +13,7 @@ import { NotFoundException } from '../../shared/exceptions/custom-http-exception
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { UserMeResponseDto } from './dtos/user-me-response.dto';
 import { BetaEntitlementService } from '../beta-access/services/beta-entitlement.service';
+import { matchesEmailIgnoringCase } from '../../shared/utils/email-normalize.util';
 
 export interface IUserContext {
   userId?: string;
@@ -91,7 +92,7 @@ export class UserService {
    */
   async getUserByEmail(email: string): Promise<User | null> {
     return this.userRepository.findOne({
-      where: { email, is_active: true },
+      where: { email: matchesEmailIgnoringCase(email), is_active: true },
     });
   }
 
