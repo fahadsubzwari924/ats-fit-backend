@@ -277,4 +277,135 @@ describe('ResumeProfileEnrichmentService', () => {
       expect(enriched.originalContent).toEqual(content('NewCo'));
     });
   });
+
+  describe('enrichProfile merging rewritten bullets', () => {
+    const experience = {
+      company: 'Acme',
+      responsibilities: ['Built APIs', 'Ran on-call', 'Shipped billing'],
+      achievements: ['Shipped billing', 'Won hackathon'],
+    };
+    // De-duplicated bullet order: 0 Built APIs, 1 Ran on-call, 2 Shipped billing, 3 Won hackathon
+
+    const answered = (
+      id: string,
+      bulletPointIndex: number,
+      orderIndex: number,
+    ): TailoringQuestion =>
+      ({
+        id,
+        userId,
+        extractedResumeContentId: 'active',
+        source: 'profile',
+        workExperienceIndex: 0,
+        bulletPointIndex,
+        originalBulletPoint: 'x',
+        questionText: 'q',
+        userResponse: 'answer',
+        isAnswered: true,
+        orderIndex,
+      }) as unknown as TailoringQuestion;
+
+    async function enrichWith(
+      questionRows: TailoringQuestion[],
+      rewrittenBullets: Array<{ index: number; bullet: string }>,
+    ): Promise<TailoredContent> {
+      const profiles = new InMemoryRepository<EnrichedResumeProfile>([]);
+      const module = await Test.createTestingModule({
+        providers: [
+          ResumeProfileEnrichmentService,
+          ActiveProfileQuestionsService,
+          {
+            provide: getRepositoryToken(EnrichedResumeProfile),
+            useValue: profiles,
+          },
+          {
+            provide: getRepositoryToken(TailoringQuestion),
+            useValue: new InMemoryRepository(questionRows),
+          },
+          {
+            provide: getRepositoryToken(ExtractedResumeContent),
+            useValue: new InMemoryRepository([
+              {
+                id: 'active',
+                userId,
+                isActive: true,
+                structuredContent: {
+                  experience: [structuredClone(experience)],
+                },
+              } as unknown as ExtractedResumeContent,
+            ]),
+          },
+          {
+            provide: ClaudeService,
+            useValue: {
+              chatCompletion: jest.fn().mockResolvedValue({
+                choices: [
+                  {
+                    message: { content: JSON.stringify({ rewrittenBullets }) },
+                  },
+                ],
+              }),
+            },
+          },
+          {
+            provide: PromptService,
+            useValue: {
+              getProfileEnrichmentPromptParts: () => ({
+                system: 's',
+                user: 'u',
+              }),
+            },
+          },
+          { provide: ConfigService, useValue: { get: jest.fn() } },
+        ],
+      }).compile();
+
+      const profile = await module
+        .get(ResumeProfileEnrichmentService)
+        .enrichProfile(userId);
+      return profile.enrichedContent;
+    }
+
+    it('rewrites a bullet that lives in achievements', async () => {
+      const enriched = await enrichWith(
+        [answered('q1', 3, 0)],
+        [{ index: 1, bullet: 'Won hackathon among 40 teams' }],
+      );
+
+      expect(enriched.experience[0].achievements).toEqual([
+        'Shipped billing',
+        'Won hackathon among 40 teams',
+      ]);
+    });
+
+    it('pairs rewrites by their returned index, not array position', async () => {
+      const enriched = await enrichWith(
+        [answered('q1', 0, 0), answered('q2', 1, 1)],
+        [
+          { index: 2, bullet: 'Ran on-call for 12 services' },
+          { index: 1, bullet: 'Built 30 APIs' },
+        ],
+      );
+
+      expect(enriched.experience[0].responsibilities).toEqual([
+        'Built 30 APIs',
+        'Ran on-call for 12 services',
+        'Shipped billing',
+      ]);
+    });
+
+    it('rewrites a bullet listed in both responsibilities and achievements everywhere', async () => {
+      const enriched = await enrichWith(
+        [answered('q1', 2, 0)],
+        [{ index: 1, bullet: 'Shipped billing used by 3k customers' }],
+      );
+
+      expect(enriched.experience[0].responsibilities[2]).toBe(
+        'Shipped billing used by 3k customers',
+      );
+      expect(enriched.experience[0].achievements[0]).toBe(
+        'Shipped billing used by 3k customers',
+      );
+    });
+  });
 });

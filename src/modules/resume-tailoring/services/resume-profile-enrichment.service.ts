@@ -39,6 +39,10 @@ import {
 } from '../interfaces/user-context.interface';
 import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
 import { ActiveProfileQuestionsService } from './active-profile-questions.service';
+import {
+  listExperienceBullets,
+  replaceExperienceBullet,
+} from '../utils/experience-bullets.util';
 
 interface DeltaBullet {
   index: number;
@@ -257,7 +261,10 @@ export class ResumeProfileEnrichmentService {
    * Merges rewritten bullets into the original structured content.
    * Claude handles language; this method handles data structure (SRP).
    *
-   * Uses structuredClone to avoid mutating the original object.
+   * Each rewrite is paired with its question by the 1-based `index` Claude
+   * returns. The question's bulletPointIndex points into the de-duplicated
+   * responsibilities + achievements list (same order as question selection),
+   * so the bullet is replaced wherever it appears.
    */
   private mergeEnrichedBullets(
     originalContent: TailoredContent,
@@ -266,22 +273,26 @@ export class ResumeProfileEnrichmentService {
   ): TailoredContent {
     const merged: TailoredContent = structuredClone(originalContent);
 
-    for (let i = 0; i < rewrittenBullets.length; i++) {
-      const qr = questionsAndResponses[i];
-      const rewritten = rewrittenBullets[i];
-
-      if (!qr || !rewritten?.bullet) continue;
-
-      const exp = merged.experience?.[qr.workExperienceIndex];
-      if (!exp) continue;
-
-      // Bullets live in responsibilities; replace the specific index.
-      if (
-        Array.isArray(exp.responsibilities) &&
-        qr.bulletPointIndex < exp.responsibilities.length
-      ) {
-        exp.responsibilities[qr.bulletPointIndex] = rewritten.bullet;
+    for (const rewritten of rewrittenBullets) {
+      const qr = Number.isInteger(rewritten?.index)
+        ? questionsAndResponses[rewritten.index - 1]
+        : undefined;
+      if (!qr || !rewritten.bullet?.trim()) {
+        this.logger.warn(
+          `Skipping enrichment rewrite with unknown index ${rewritten?.index}`,
+        );
+        continue;
       }
+
+      const originalExp = originalContent.experience?.[qr.workExperienceIndex];
+      const mergedExp = merged.experience?.[qr.workExperienceIndex];
+      if (!originalExp || !mergedExp) continue;
+
+      const originalBullet =
+        listExperienceBullets(originalExp)[qr.bulletPointIndex];
+      if (originalBullet === undefined) continue;
+
+      replaceExperienceBullet(mergedExp, originalBullet, rewritten.bullet);
     }
 
     return merged;
