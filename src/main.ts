@@ -14,6 +14,7 @@ import { AllExceptionsFilter } from './shared/modules/response/exception.filter'
 import { RequestIdMiddleware } from './shared/modules/response/request-id.middleware';
 import { Request, Response, NextFunction } from 'express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { parseCorsOrigins } from './config/cors-origins';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -22,9 +23,9 @@ async function bootstrap() {
   // Enable graceful shutdown for Cloud Run
   app.enableShutdownHooks();
 
-  // Enable CORS for all origins (adjust for production)
+  // Only the origins listed in CORS_ORIGIN (the app and the website) may call the API
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:4200',
+    origin: parseCorsOrigins(process.env.CORS_ORIGIN),
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
