@@ -16,7 +16,7 @@ import {
 } from '../../../database/entities/beta-invite.entity';
 import { User } from '../../../database/entities/user.entity';
 import { BETA_ERRORS } from '../constants/beta-error-codes';
-import { normalizeEmail } from '../utils/email-normalize.util';
+import { normalizeEmail } from '../../../shared/utils/email-normalize.util';
 
 export interface BetaRedemptionResult {
   ok: true;
