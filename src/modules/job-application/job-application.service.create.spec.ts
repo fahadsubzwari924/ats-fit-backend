@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { NotFoundException } from '@nestjs/common';
 import { JobApplicationService } from './job-application.service';
 import {
   JobApplication,
@@ -12,6 +13,7 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
 
 describe('JobApplicationService (create paths)', () => {
   const userId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const otherUserId = 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const resumeGenerationId = '11111111-2222-4333-8444-555555555555';
 
   let service: JobApplicationService;
@@ -108,6 +110,31 @@ describe('JobApplicationService (create paths)', () => {
       await expect(
         service.trackTailoringApplication(trackInput),
       ).resolves.toBeNull();
+    });
+  });
+
+  describe('createJobApplication resume ownership', () => {
+    const createInput = {
+      company_name: 'Acme',
+      job_position: 'Engineer',
+      job_description: 'x'.repeat(40),
+      application_source: ApplicationSource.TAILORED_RESUME,
+      resume_generation_id: resumeGenerationId,
+    };
+
+    it('scopes the resume generation lookup to the caller', async () => {
+      await service.createJobApplication({ ...createInput, user_id: userId });
+
+      expect(resumeGenerationRepository.findOne).toHaveBeenCalledWith({
+        where: { id: resumeGenerationId, user_id: userId },
+      });
+    });
+
+    it("rejects another user's resume generation as not found", async () => {
+      await expect(
+        service.createJobApplication({ ...createInput, user_id: otherUserId }),
+      ).rejects.toThrow(NotFoundException);
+      expect(jobApplicationRepository.save).not.toHaveBeenCalled();
     });
   });
 });

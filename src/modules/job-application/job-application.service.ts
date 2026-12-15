@@ -561,10 +561,11 @@ export class JobApplicationService {
       throw new NotFoundException('User not found', ERROR_CODES.USER_NOT_FOUND);
     }
 
-    // Validate resume generation exists if provided
+    // Validate resume generation exists and belongs to the caller. Another
+    // user's id gets the same not-found error so existence is not revealed.
     if (payload.resume_generation_id) {
       const resumeGeneration = await this.resumeGenerationRepository.findOne({
-        where: { id: payload.resume_generation_id },
+        where: { id: payload.resume_generation_id, user_id: payload.user_id },
       });
       if (!resumeGeneration) {
         throw new NotFoundException(
