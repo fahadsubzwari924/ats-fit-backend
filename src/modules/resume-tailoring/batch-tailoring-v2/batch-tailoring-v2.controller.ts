@@ -12,7 +12,7 @@ import {
   Res,
   Sse,
   UseGuards,
-  UseInterceptors,
+  Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
 import {
@@ -27,7 +27,6 @@ import { JwtAuthGuard } from '../../auth/jwt.guard';
 import { PremiumUserGuard } from '../../auth/guards/premium-user.guard';
 import { RateLimitFeature } from '../../rate-limit/rate-limit.guard';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
-import { UsageTrackingInterceptor } from '../../rate-limit/usage-tracking.interceptor';
 import { FeatureType } from '../../../database/entities/usage-tracking.entity';
 import { TransformUserContext } from '../../../shared/decorators/transform-user-context.decorator';
 import { RequestWithUserContext } from '../../../shared/interfaces/request-user.interface';
@@ -54,6 +53,8 @@ import type { UserContext } from '../interfaces/user-context.interface';
 @UseGuards(JwtAuthGuard)
 @Controller('resume-tailoring/batch/v2')
 export class BatchTailoringV2Controller {
+  private readonly logger = new Logger(BatchTailoringV2Controller.name);
+
   constructor(
     private readonly batchService: BatchTailoringV2Service,
     private readonly events: BatchTailoringV2EventsGateway,
@@ -64,7 +65,6 @@ export class BatchTailoringV2Controller {
   @TransformUserContext()
   @UseGuards(PremiumUserGuard)
   @RateLimitFeature(FeatureType.RESUME_BATCH_GENERATION)
-  @UseInterceptors(UsageTrackingInterceptor)
   @ApiOperation({ summary: 'Enqueue a batch tailoring run (1–3 jobs, async)' })
   @ApiResponse({ status: 202, type: EnqueueBatchV2ResponseDto })
   async enqueue(
@@ -118,6 +118,22 @@ export class BatchTailoringV2Controller {
         jobs: result.jobs,
       });
       return;
+    }
+
+    // One batch credit per enqueued batch (not on the low-fit warning
+    // above). Per-resume RESUME_GENERATION credits are recorded by the
+    // processor for each resume actually produced. A recording failure is
+    // logged, not surfaced: the batch is already queued.
+    try {
+      await this.rateLimitService.recordUsage(
+        req.userContext,
+        FeatureType.RESUME_BATCH_GENERATION,
+      );
+    } catch (recordError) {
+      this.logger.error(
+        `Failed to record RESUME_BATCH_GENERATION usage for batch ${result.batchId}`,
+        recordError instanceof Error ? recordError.stack : recordError,
+      );
     }
 
     res.status(HttpStatus.ACCEPTED).json({

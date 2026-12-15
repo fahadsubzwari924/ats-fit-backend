@@ -13,6 +13,9 @@ import type {
   JobRelevanceInput,
   JobRelevanceProfileSource,
 } from './interfaces/job-relevance-input.interface';
+import type { JobRelevanceCacheScope } from './interfaces/job-relevance-cache-scope.interface';
+import type { UserContext } from '../resume-tailoring/interfaces/user-context.interface';
+import type { UserContext as AuthUserContext } from '../auth/types/user-context.type';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { FeatureType } from '../../database/entities/usage-tracking.entity';
 
@@ -45,25 +48,17 @@ export class JobRelevanceService {
       return this.handleSkipped(input, JobRelevanceSkipReason.EMPTY_PROFILE);
     }
 
-    const profileVersion =
-      input.profile.kind === 'enriched' ? input.profile.profileVersion : 0;
-    const cacheKey = this.cache.buildKey(profileVersion, input.jobDescription);
+    const cacheKey = this.cache.buildKey(
+      this.buildCacheScope(input),
+      input.jobDescription,
+    );
 
     // Quota check — applies to both callers (standalone /relevance endpoint
     // AND the orchestrator-internal call inside generateOptimizedResume).
     // Cache hits never burn quota (they bypass the LLM), so we defer the
-    // hard gate until AFTER the cache lookup. The check itself is cheap
-    // (one indexed read against usage_tracking + rate_limit_configs).
-    // Guests (no userId) skip the check — they're blocked at the route
-    // guard layer, never reach this service from the standalone endpoint.
-    let remainingBefore = Number.POSITIVE_INFINITY;
-    if (input.userId) {
-      const usage = await this.rateLimit.checkRateLimit(
-        { userId: input.userId } as never,
-        FeatureType.JOB_RELEVANCE_SCORE,
-      );
-      remainingBefore = usage.remaining;
-    }
+    // hard gate until AFTER the cache lookup. Guests (no user context) skip
+    // the check — they're blocked at the route guard layer.
+    const remainingBefore = await this.checkRemainingFitChecks(input);
 
     const cached = await this.cache.get(cacheKey);
     if (cached) {
@@ -73,14 +68,18 @@ export class JobRelevanceService {
         cacheKey,
       });
       this.log(input, hit);
-      return hit;
+      return this.withFitCheckUsage(hit, remainingBefore, false);
     }
 
-    if (remainingBefore <= 0) {
+    if (remainingBefore !== null && remainingBefore <= 0) {
       // Quota exhausted — return the UNAVAILABLE sentinel. Callers treat
       // this the same as FEATURE_DISABLED / NO_PROFILE today: standalone
       // endpoint surfaces it; orchestrator FE removes the Fit Score step.
-      return this.handleSkipped(input, JobRelevanceSkipReason.QUOTA_EXHAUSTED);
+      const exhausted = this.handleSkipped(
+        input,
+        JobRelevanceSkipReason.QUOTA_EXHAUSTED,
+      );
+      return this.withFitCheckUsage(exhausted, remainingBefore, false);
     }
 
     const fast = this.fastPath.tryScore(profileText, input.jobDescription);
@@ -91,7 +90,7 @@ export class JobRelevanceService {
       });
       await this.cache.set(cacheKey, result);
       this.log(input, result);
-      return result;
+      return this.withFitCheckUsage(result, remainingBefore, false);
     }
 
     const llmResult = await this.llm.score({
@@ -106,28 +105,85 @@ export class JobRelevanceService {
       ...llmResult,
       cacheKey,
     });
-    if (final.engine === JobRelevanceEngine.LLM) {
+    const isFitCheckUsed = final.engine === JobRelevanceEngine.LLM;
+    if (isFitCheckUsed) {
       await this.cache.set(cacheKey, final);
       // Record usage only when we actually called the LLM. Cache hits and
-      // fast-path skips do not consume quota — fast-path is keyword-only
-      // and costs us nothing; cache hits cost us nothing either. Errors
-      // recording usage are logged but do not fail the response — the
-      // user already got a valid relevance result.
-      if (input.userId) {
-        try {
-          await this.rateLimit.recordUsage(
-            { userId: input.userId } as never,
-            FeatureType.JOB_RELEVANCE_SCORE,
-          );
-        } catch (recordError) {
-          this.logger.warn(
-            `Failed to record JOB_RELEVANCE_SCORE usage for user ${input.userId}: ${(recordError as Error).message}`,
-          );
-        }
-      }
+      // fast-path skips do not consume quota.
+      await this.recordFitCheck(input);
     }
     this.log(input, final);
-    return final;
+    return this.withFitCheckUsage(final, remainingBefore, isFitCheckUsed);
+  }
+
+  private buildCacheScope(input: JobRelevanceInput): JobRelevanceCacheScope {
+    const { profile } = input;
+    return {
+      userId: input.userContext?.userId ?? null,
+      extractId: profile.kind === 'none' ? null : (profile.extractId ?? null),
+      profileVersion: profile.kind === 'enriched' ? profile.profileVersion : 0,
+    };
+  }
+
+  /**
+   * Returns the fit checks left before this request, or `null` for guests.
+   */
+  private async checkRemainingFitChecks(
+    input: JobRelevanceInput,
+  ): Promise<number | null> {
+    if (!input.userContext?.userId) return null;
+    const usage = await this.rateLimit.checkRateLimit(
+      this.toRateLimitContext(input.userContext),
+      FeatureType.JOB_RELEVANCE_SCORE,
+    );
+    return usage.remaining;
+  }
+
+  /**
+   * Errors recording usage are logged but do not fail the response — the
+   * user already got a valid relevance result.
+   */
+  private async recordFitCheck(input: JobRelevanceInput): Promise<void> {
+    if (!input.userContext?.userId) return;
+    try {
+      await this.rateLimit.recordUsage(
+        this.toRateLimitContext(input.userContext),
+        FeatureType.JOB_RELEVANCE_SCORE,
+      );
+    } catch (recordError) {
+      this.logger.warn(
+        `Failed to record JOB_RELEVANCE_SCORE usage for user ${input.userContext.userId}: ${(recordError as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * The resume-domain context carries everything the rate limiter reads
+   * (userId, plan, userType); HTTP callers also carry ip/user agent at
+   * runtime. Same narrowing the batch processor uses.
+   */
+  private toRateLimitContext(userContext: UserContext): AuthUserContext {
+    return userContext as unknown as AuthUserContext;
+  }
+
+  /**
+   * Adds the per-request quota fields. Applied after caching so they are
+   * never shared through the cache.
+   */
+  private withFitCheckUsage(
+    result: JobRelevanceResult,
+    remainingBefore: number | null,
+    isFitCheckUsed: boolean,
+  ): JobRelevanceResult {
+    if (remainingBefore === null) return result;
+    return {
+      ...result,
+      fitCheckUsed: isFitCheckUsed,
+      fitChecksRemaining: Math.max(
+        0,
+        remainingBefore - (isFitCheckUsed ? 1 : 0),
+      ),
+    };
   }
 
   /**
@@ -231,7 +287,7 @@ export class JobRelevanceService {
       ? ` reason=${result.unavailableReason}`
       : '';
     this.logger.log(
-      `[JobRelevance] user=${input.userId ?? 'anon'} engine=${result.engine} score=${result.score} verdict=${result.verdict} latencyMs=${result.latencyMs} cacheKey=${result.cacheKey ?? 'none'}${reasonSuffix}`,
+      `[JobRelevance] user=${input.userContext?.userId ?? 'anon'} engine=${result.engine} score=${result.score} verdict=${result.verdict} latencyMs=${result.latencyMs} cacheKey=${result.cacheKey ?? 'none'}${reasonSuffix}`,
     );
   }
 }

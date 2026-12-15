@@ -19,6 +19,8 @@ export type BatchJobErrorCategory =
   | 'AI_PARSING'
   // 5xx, socket hangup, DNS, ECONNRESET etc. from upstream
   | 'NETWORK'
+  // Job scored as a low fit and was not tailored; retrying cannot change it
+  | 'LOW_FIT'
   // Catch-all — render the userMessage, default to retryable
   | 'UNKNOWN';
 

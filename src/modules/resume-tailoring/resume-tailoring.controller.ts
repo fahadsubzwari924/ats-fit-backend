@@ -190,11 +190,9 @@ export class ResumeTailoringController {
   @Post('generate')
   @TransformUserContext()
   @RateLimitFeature(FeatureType.RESUME_GENERATION)
-  @UseInterceptors(
-    FileInterceptor('resumeFile'),
-    ValidationLoggingInterceptor,
-    UsageTrackingInterceptor,
-  )
+  // No UsageTrackingInterceptor: it charges every 200, including the
+  // low-fit warning. Usage is recorded below only once a PDF is sent.
+  @UseInterceptors(FileInterceptor('resumeFile'), ValidationLoggingInterceptor)
   async generateTailoredResume(
     @Body() generateResumeDto: GenerateTailoredResumeDto,
     @UploadedFile(FileValidationPipe)
@@ -268,6 +266,7 @@ export class ResumeTailoringController {
 
       // Send the PDF buffer directly
       res.end(pdfBuffer);
+      await this.recordTailoredResumeUsage(request);
 
       const totalTime = Date.now() - startTime;
       this.logger.log(
@@ -314,7 +313,7 @@ export class ResumeTailoringController {
    * credit on the full tailor.
    *
    * The Redis cache stores the scored result under
-   * `relevance:v2:{profileVersion}:{jdHash}` — so when the client subsequently
+   * `relevance:v6:{userId}:{extractId}:{profileVersion}:{jdHash}` — so when the client subsequently
    * calls `/generate`, the orchestrator's relevance step is a free cache hit.
    */
   @Post('relevance')
@@ -622,5 +621,25 @@ export class ResumeTailoringController {
         totalProcessingTimeMs: Date.now() - startTime,
       },
     };
+  }
+
+  /**
+   * One tailored-resume credit per PDF actually delivered. Runs after the
+   * response is sent, so a failure here is logged and never reaches the user.
+   */
+  private async recordTailoredResumeUsage(
+    request: RequestWithUserContext,
+  ): Promise<void> {
+    try {
+      await this.rateLimitService.recordUsage(
+        request.userContext,
+        FeatureType.RESUME_GENERATION,
+      );
+    } catch (recordError) {
+      this.logger.error(
+        `Failed to record RESUME_GENERATION usage for user ${request.userContext?.userId}`,
+        recordError instanceof Error ? recordError.stack : recordError,
+      );
+    }
   }
 }

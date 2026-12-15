@@ -72,8 +72,15 @@ export const JOB_RELEVANCE_CONSTANTS = {
      *   so v4 cache entries are mostly buildFallback rows from truncated
      *   LLM responses. v5 bumps MAX_TOKENS to 2000, tightens schema item
      *   caps, and invalidates the poisoned v4 entries.
+     * - v6: key scoped by user id + active extract id. v5 keys were shared
+     *   across users with the same profile version (0 for every
+     *   non-enriched user), leaking one user's fit result to another.
      */
-    KEY_PREFIX: 'relevance:v5',
+    KEY_PREFIX: 'relevance:v6',
+    /** Key segment used when the caller has no user id (guest). */
+    ANONYMOUS_USER_SEGMENT: 'anon',
+    /** Key segment used when the profile has no known extract id. */
+    NO_EXTRACT_SEGMENT: 'none',
   },
   TRUNCATION: {
     JD_MAX_CHARS: 3000,

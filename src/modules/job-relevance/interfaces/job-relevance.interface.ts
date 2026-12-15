@@ -59,4 +59,13 @@ export interface JobRelevanceResult {
    * rather than rendering a misleading score.
    */
   unavailableReason?: JobRelevanceSkipReason;
+  /**
+   * Per-request quota fields, set only for signed-in callers once the limit
+   * was checked. Never stored in the shared cache.
+   * `fitCheckUsed` is true only when this request consumed a fit check
+   * (an LLM score); cache hits and the keyword shortcut are free.
+   */
+  fitCheckUsed?: boolean;
+  /** Fit checks left this month after this request. */
+  fitChecksRemaining?: number;
 }
