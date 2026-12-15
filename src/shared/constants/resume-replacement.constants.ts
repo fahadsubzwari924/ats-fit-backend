@@ -9,3 +9,6 @@ export const RESUME_REPLACEMENT = {
   ALLOWED_MIME_TYPES: ['application/pdf'] as const,
   IDEMPOTENCY_HEADER: 'Idempotency-Key',
 } as const;
+
+/** Scheduler name of the daily job that deletes archives past retention. */
+export const ARCHIVE_PURGE_JOB_NAME = 'purge-old-resume-archives';

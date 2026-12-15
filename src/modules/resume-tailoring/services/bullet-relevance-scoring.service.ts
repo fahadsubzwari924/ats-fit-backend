@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Experience } from '../interfaces/resume-extracted-keywords.interface';
 import { ScoredBullet } from '../interfaces/scored-bullet.interface';
+import { listExperienceBullets } from '../utils/experience-bullets.util';
 import {
   BULLET_VISIBILITY_BY_RANK,
   QUANTIFIED_BULLET_REGEX,
@@ -97,15 +98,7 @@ export class BulletRelevanceScoringService {
 
   /** Extract combined deduped bullets from responsibilities + achievements. */
   getExperienceBullets(exp: Experience): string[] {
-    const seen = new Set<string>();
-    return [
-      ...(exp.responsibilities ?? []),
-      ...(exp.achievements ?? []),
-    ].filter((bp) => {
-      if (seen.has(bp)) return false;
-      seen.add(bp);
-      return true;
-    });
+    return listExperienceBullets(exp);
   }
 
   // ---------------------------------------------------------------------------

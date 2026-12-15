@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
+import { ResumeExtractionStatusDto } from '../dtos/resume-extraction-status.dto';
 import { IResumeContentProvider } from '../../../shared/interfaces/resume-content-provider.interface';
 
 /**
@@ -145,8 +146,23 @@ export class ResumeContentService implements IResumeContentProvider {
   }
 
   /**
-   * Get a specific extracted resume by ID and user ID
-   * Updates usage statistics when accessed
+   * Extraction status for polling. Read-only: no usage tracking, and only
+   * status fields are returned (no extracted text or queue payload).
+   */
+  async getExtractionStatus(
+    resumeId: string,
+    userId: string,
+  ): Promise<ResumeExtractionStatusDto | null> {
+    const extract = await this.extractedResumeRepository.findOne({
+      where: { id: resumeId, userId, isActive: true },
+      relations: ['queueMessage'],
+    });
+    return extract ? new ResumeExtractionStatusDto(extract) : null;
+  }
+
+  /**
+   * Get a specific extracted resume by ID and user ID, for actual use
+   * (e.g. ATS match). Updates usage statistics when accessed.
    */
   async getUserExtractedResumeById(
     resumeId: string,

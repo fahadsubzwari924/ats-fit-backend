@@ -10,6 +10,7 @@ import { ResumeService } from '../services/resume.service';
 import { ProfileQuestionGenerationService } from '../services/profile-question-generation.service';
 import { ResumeExtractionJobData } from '../interfaces/resume-extraction.interface';
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
+import { isFinalBullAttempt } from '../../../shared/utils/bull-attempt.util';
 
 /**
  * Resume Extraction Processor
@@ -130,14 +131,18 @@ export class ResumeExtractionProcessor implements OnModuleInit {
         },
       );
 
-      await this.updateQueueMessageStatus(
-        queueMessageId,
-        QueueMessageStatus.FAILED,
-        {
-          errorDetails: errorMessage,
-          processingDurationMs: processingDuration,
-        },
-      );
+      // Bull retries non-final attempts; keep the message PROCESSING so the
+      // status never flips FAILED -> PROCESSING between attempts (KB5).
+      if (isFinalBullAttempt(job)) {
+        await this.updateQueueMessageStatus(
+          queueMessageId,
+          QueueMessageStatus.FAILED,
+          {
+            errorDetails: errorMessage,
+            processingDurationMs: processingDuration,
+          },
+        );
+      }
 
       throw error;
     }

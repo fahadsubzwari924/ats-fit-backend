@@ -1,5 +1,6 @@
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { BullModule } from '@nestjs/bull';
 import { DatabaseModule } from './database/database.module';
 import { validationSchema } from './config/validation.schema';
@@ -55,6 +56,7 @@ import { JobRelevanceModule } from './modules/job-relevance/job-relevance.module
       }),
       inject: [ConfigService],
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     AuthModule,
     ResumeTailoringModule,

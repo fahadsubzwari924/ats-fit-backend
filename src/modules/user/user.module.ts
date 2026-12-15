@@ -19,6 +19,7 @@ import { ResumeReplacementAuditRepository } from './repositories/resume-replacem
 import { ReplacementQuotaService } from './services/replacement-quota.service';
 import { ReplaceResumeService } from './services/replace-resume.service';
 import { RestoreArchivedResumeService } from './services/restore-archived-resume.service';
+import { ResumeUploadService } from './services/resume-upload.service';
 import { ArchivePurgeService } from '../../shared/services/archive-purge.service';
 
 @Module({
@@ -47,6 +48,7 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     ReplaceResumeService,
     RestoreArchivedResumeService,
     ArchivePurgeService,
+    ResumeUploadService,
   ],
   exports: [UserService],
 })
