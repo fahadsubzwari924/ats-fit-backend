@@ -5,16 +5,19 @@ import { LessThan, Repository } from 'typeorm';
 import { ExtractedResumeContent } from '../../database/entities/extracted-resume-content.entity';
 import { Resume } from '../../database/entities/resume.entity';
 import { S3Service } from '../modules/external/services/s3.service';
-import { RESUME_REPLACEMENT } from '../constants/resume-replacement.constants';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import {
+  ARCHIVE_PURGE_JOB_NAME,
+  RESUME_REPLACEMENT,
+} from '../constants/resume-replacement.constants';
 
-// NOTE: @Cron scheduling requires @nestjs/schedule package.
-// Wire `ScheduleModule.forRoot()` in AppModule and add the @Cron decorator
-// when the package is installed:
-//
-//   import { Cron, CronExpression } from '@nestjs/schedule';
-//   @Cron(CronExpression.EVERY_DAY_AT_3AM)
-//   async purgeOldArchives(): Promise<void> { ... }
-
+/**
+ * Deletes archived resumes and extracts once they pass the retention window
+ * (row + S3 object). Runs daily via @nestjs/schedule.
+ *
+ * The API runs a single replica, so no distributed lock is taken. If replicas
+ * grow, guard this job with a Redis lock so only one instance purges.
+ */
 @Injectable()
 export class ArchivePurgeService {
   private readonly logger = new Logger(ArchivePurgeService.name);
@@ -28,6 +31,7 @@ export class ArchivePurgeService {
     private readonly configService: ConfigService,
   ) {}
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: ARCHIVE_PURGE_JOB_NAME })
   async purgeOldArchives(): Promise<void> {
     const cutoff = new Date(
       Date.now() -
