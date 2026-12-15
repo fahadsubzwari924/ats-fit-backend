@@ -66,7 +66,7 @@ export class JobApplicationController {
   @ApiOperation({
     summary: 'Get job applications',
     description:
-      'List job applications with optional filters: `q` (company/position ILIKE), `status` or `statuses` (comma-separated; if `statuses` is set it takes precedence over `status`), date ranges (`applied_at_from`/`applied_at_to`, `deadline_from`/`deadline_to`, `follow_up_from`/`follow_up_to`), and `company_name`. Supports field selection via `fields` (e.g. ?fields=id,company_name,status).',
+      'List job applications with optional filters: `q` (company/position ILIKE), `status` or `statuses` (comma-separated; if `statuses` is set it takes precedence over `status`), date ranges (`applied_at_from`/`applied_at_to`, `deadline_from`/`deadline_to`, `follow_up_from`/`follow_up_to`, `decision_deadline_from`/`decision_deadline_to`), `priority`, `tag`, `work_mode`, `employment_type`, `job_board_source`, and `company_name`. Supports field selection via `fields` (e.g. ?fields=id,company_name,status).',
   })
   @ApiResponse({
     status: 200,
@@ -88,6 +88,13 @@ export class JobApplicationController {
         statuses: query.statuses,
         company_name: query.company_name,
         q: query.q,
+        priority: query.priority,
+        tag: query.tag,
+        work_mode: query.work_mode,
+        employment_type: query.employment_type,
+        job_board_source: query.job_board_source,
+        decision_deadline_from: query.decision_deadline_from,
+        decision_deadline_to: query.decision_deadline_to,
         applied_at_from: query.applied_at_from,
         applied_at_to: query.applied_at_to,
         deadline_from: query.deadline_from,
