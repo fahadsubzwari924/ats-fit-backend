@@ -5,6 +5,7 @@ import { ResumeQueueService } from './resume-queue.service';
 import { ResumeContentService } from './resume-content.service';
 import { QueueService } from '../../queue/queue.service';
 import { QueueMessage } from '../../../database/entities/queue-message.entity';
+import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
 
 describe('ResumeQueueService.addProfileEnrichmentJob (one job per user)', () => {
   const USER_ID = 'user-1';
@@ -84,4 +85,57 @@ describe('ResumeQueueService.addProfileEnrichmentJob (one job per user)', () => 
       expect(enrichmentQueue.add).toHaveBeenCalled();
     },
   );
+});
+
+describe('ResumeQueueService.addResumeProcessingJob when Bull rejects the job', () => {
+  it('removes the content-less extract, marks the message failed and rethrows', async () => {
+    const resumeContentService = {
+      findExistingByFileHash: jest.fn().mockResolvedValue(null),
+      createExtractedResumeRecord: jest
+        .fn()
+        .mockImplementation((record: { id: string }) =>
+          Promise.resolve({ ...record, fileSize: 0 }),
+        ),
+      deleteExtractedResume: jest.fn().mockResolvedValue(true),
+    };
+    const queueService = {
+      createQueueJob: jest.fn().mockResolvedValue({ id: 'qm-1' }),
+      updateQueueMessageStatus: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ResumeQueueService,
+        {
+          provide: getQueueToken('resume_processing'),
+          useValue: {
+            add: jest.fn().mockRejectedValue(new Error('Redis down')),
+          },
+        },
+        { provide: getQueueToken('profile_enrichment'), useValue: {} },
+        { provide: getQueueToken('changes_diff'), useValue: {} },
+        { provide: getRepositoryToken(QueueMessage), useValue: {} },
+        { provide: ResumeContentService, useValue: resumeContentService },
+        { provide: QueueService, useValue: queueService },
+      ],
+    }).compile();
+
+    await expect(
+      moduleRef
+        .get(ResumeQueueService)
+        .addResumeProcessingJob('user-1', 'cv.pdf', 'https://bucket/cv.pdf'),
+    ).rejects.toThrow('Redis down');
+
+    const [{ id: createdExtractId }] = resumeContentService
+      .createExtractedResumeRecord.mock.calls[0] as [{ id: string }];
+    expect(resumeContentService.deleteExtractedResume).toHaveBeenCalledWith(
+      createdExtractId,
+      'user-1',
+    );
+    expect(queueService.updateQueueMessageStatus).toHaveBeenCalledWith(
+      'qm-1',
+      QueueMessageStatus.FAILED,
+      expect.objectContaining({ errorDetails: 'Redis down' }),
+    );
+  });
 });

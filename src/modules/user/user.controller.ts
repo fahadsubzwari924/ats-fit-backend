@@ -27,11 +27,11 @@ import { FileValidationPipe } from '../../shared/pipes/file-validation.pipe';
 import { RequestWithUserContext } from '../../shared/interfaces/request-user.interface';
 import { MimeTypes } from '../../shared/constants/mime-types.enum';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
-import { QueueMessageStatus } from '../../shared/enums/queue-message.enum';
 import { ResumeService } from '../resume-tailoring/services/resume.service';
 import { UserService } from './user.service';
-import { ResumeQueueService } from '../resume-tailoring/services/resume-queue.service';
 import { ResumeContentService } from '../resume-tailoring/services/resume-content.service';
+import { ResumeUploadService } from './services/resume-upload.service';
+import { UploadedResumeResult } from './interfaces/resume-upload.interface';
 import { ResumeExtractionStatusDto } from '../resume-tailoring/dtos/resume-extraction-status.dto';
 import { ResumeProfileEnrichmentService } from '../resume-tailoring/services/resume-profile-enrichment.service';
 import {
@@ -63,8 +63,8 @@ export class UserController {
 
   constructor(
     private readonly resumeService: ResumeService,
+    private readonly resumeUploadService: ResumeUploadService,
     private readonly userService: UserService,
-    private readonly resumeQueueService: ResumeQueueService,
     private readonly resumeContentService: ResumeContentService,
     private readonly resumeProfileEnrichmentService: ResumeProfileEnrichmentService,
     private readonly replaceResumeService: ReplaceResumeService,
@@ -279,70 +279,12 @@ export class UserController {
     @UploadedFile(FileValidationPipe)
     resumeFile: Express.Multer.File | undefined,
     @Req() request: RequestWithUserContext,
-  ): Promise<{
-    id: string;
-    fileName: string;
-    s3Url: string;
-    asyncProcessing?: {
-      processingId: string;
-      status: string;
-      message: string;
-    };
-  }> {
+  ): Promise<UploadedResumeResult> {
     const userId = request?.userContext?.userId;
 
     await this.validateUploadResumeRequest(resumeFile, userId);
 
-    // Original S3 upload functionality (always happens)
-    const resume = await this.resumeService.uploadUserResume(
-      userId,
-      resumeFile,
-    );
-
-    const result = {
-      id: resume.id,
-      fileName: resume.fileName,
-      s3Url: resume.s3Url,
-    };
-
-    // Trigger async processing for authenticated users.
-    // Profile question generation is a core onboarding step required on every plan;
-    // gating it on isPremium would silently break onboarding for freemium users.
-    if (userId) {
-      this.logger.log(
-        `Starting async resume processing for user ${userId}, file: ${resume.fileName}`,
-      );
-
-      try {
-        const extractedContent =
-          await this.resumeQueueService.addResumeProcessingJob(
-            userId,
-            resume.fileName,
-            resume.s3Url,
-          );
-
-        return {
-          ...result,
-          asyncProcessing: {
-            processingId: extractedContent.id,
-            status:
-              extractedContent.queueMessage?.status ||
-              QueueMessageStatus.QUEUED,
-            message: 'Resume processing initiated',
-          },
-        };
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
-        this.logger.warn(
-          `Async processing failed for resume ${resume.fileName}: ${errorMessage}`,
-        );
-        // S3 upload succeeded; return that even if queue enqueue fails
-        return result;
-      }
-    }
-
-    return result;
+    return this.resumeUploadService.uploadAndProcess(userId, resumeFile);
   }
 
   @Post('replace-resume')

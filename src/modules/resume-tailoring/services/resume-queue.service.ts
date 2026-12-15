@@ -2,10 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Queue } from 'bull';
+import { Job, Queue } from 'bull';
 import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
 import { QueueMessage } from '../../../database/entities/queue-message.entity';
-import { QueueMessagePriority } from '../../../shared/enums/queue-message.enum';
+import {
+  QueueMessagePriority,
+  QueueMessageStatus,
+} from '../../../shared/enums/queue-message.enum';
 import {
   ResumeExtractionJobData,
   ProfileEnrichmentJobData,
@@ -101,27 +104,39 @@ export class ResumeQueueService {
         fileHash,
       });
 
-    // Add job to Bull queue with queue message ID
-    const job = await this.resumeProcessingQueue.add(
-      'extract_resume_content',
-      {
-        queueMessageId: queueMessage.id,
-        userId,
-        fileName,
-        s3Url,
-        fileSize: savedRecord.fileSize,
-        resumeId: savedRecord.id,
-      },
-      {
-        priority: 1,
-        delay: 0,
-        attempts: 3,
-        backoff: {
-          type: 'exponential',
-          delay: 2000,
+    // Add job to Bull queue with queue message ID. If Bull rejects it, remove
+    // the content-less extract so no "queued forever" resume is left behind.
+    let job: Job<ResumeExtractionJobData>;
+    try {
+      job = await this.resumeProcessingQueue.add(
+        'extract_resume_content',
+        {
+          queueMessageId: queueMessage.id,
+          userId,
+          fileName,
+          s3Url,
+          fileSize: savedRecord.fileSize,
+          resumeId: savedRecord.id,
         },
-      },
-    );
+        {
+          priority: 1,
+          delay: 0,
+          attempts: 3,
+          backoff: {
+            type: 'exponential',
+            delay: 2000,
+          },
+        },
+      );
+    } catch (enqueueError) {
+      await this.discardUnqueuedExtraction(
+        userId,
+        savedRecord.id,
+        queueMessage.id,
+        enqueueError,
+      );
+      throw enqueueError;
+    }
 
     this.logger.log(
       `Added resume processing job ${job.id} for user ${userId}, file: ${fileName}`,
@@ -133,6 +148,31 @@ export class ResumeQueueService {
     );
 
     return savedRecord;
+  }
+
+  private async discardUnqueuedExtraction(
+    userId: string,
+    extractId: string,
+    queueMessageId: string,
+    enqueueError: unknown,
+  ): Promise<void> {
+    const errorDetails =
+      enqueueError instanceof Error ? enqueueError.message : 'Unknown error';
+    try {
+      await this.resumeContentService.deleteExtractedResume(extractId, userId);
+      await this.queueService.updateQueueMessageStatus(
+        queueMessageId,
+        QueueMessageStatus.FAILED,
+        { errorDetails },
+      );
+    } catch (cleanupError) {
+      this.logger.error(
+        `Cleanup of unqueued extraction ${extractId} failed`,
+        cleanupError instanceof Error
+          ? cleanupError.stack
+          : String(cleanupError),
+      );
+    }
   }
 
   /**
