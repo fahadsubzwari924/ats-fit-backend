@@ -17,20 +17,10 @@ import { JwtAuthGuard } from '../../auth/jwt.guard';
 import { RequestWithUserContext } from '../../../shared/interfaces/request-user.interface';
 import { AnswerProfileQuestionDto } from '../dtos/answer-profile-question.dto';
 import { ProfileQuestionResponseDto } from '../dtos/profile-question-response.dto';
-import { ResumeProfileEnrichmentService } from '../services/resume-profile-enrichment.service';
 import { ResumeQueueService } from '../services/resume-queue.service';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import {
-  TailoringQuestion,
-  TailoringQuestionSource,
-} from '../../../database/entities/tailoring-session.entity';
-import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
-import { Experience } from '../interfaces/resume-extracted-keywords.interface';
-import {
-  ForbiddenException,
-  NotFoundException,
-} from '../../../shared/exceptions/custom-http-exceptions';
+import { ProfileQuestionsService } from '../services/profile-questions.service';
+import { ProfileQuestionAnswerResult } from '../interfaces/active-profile-questions.interface';
+import { ForbiddenException } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 
 @ApiTags('Resume Tailoring - Profile Questions (v4)')
@@ -41,11 +31,7 @@ export class ProfileQuestionsController {
   private readonly logger = new Logger(ProfileQuestionsController.name);
 
   constructor(
-    @InjectRepository(TailoringQuestion)
-    private readonly questionRepository: Repository<TailoringQuestion>,
-    @InjectRepository(ExtractedResumeContent)
-    private readonly extractedResumeContentRepository: Repository<ExtractedResumeContent>,
-    private readonly resumeProfileEnrichmentService: ResumeProfileEnrichmentService,
+    private readonly profileQuestionsService: ProfileQuestionsService,
     private readonly resumeQueueService: ResumeQueueService,
   ) {}
 
@@ -53,7 +39,7 @@ export class ProfileQuestionsController {
   @ApiOperation({
     summary: 'Get all profile questions',
     description:
-      'Returns all profile-level questions for the authenticated user with current answer state',
+      'Returns the profile-level questions of the active resume with current answer state',
   })
   @ApiResponse({ status: 200, description: 'Profile questions list' })
   async getProfileQuestions(
@@ -67,27 +53,7 @@ export class ProfileQuestionsController {
       );
     }
 
-    const [questions, extractedContent] = await Promise.all([
-      this.questionRepository.find({
-        where: { userId, source: 'profile' as TailoringQuestionSource },
-        order: { orderIndex: 'ASC' },
-      }),
-      this.extractedResumeContentRepository.findOne({
-        where: { userId },
-        order: { createdAt: 'DESC' },
-      }),
-    ]);
-
-    const experiences: Experience[] =
-      extractedContent?.structuredContent?.experience ?? [];
-
-    return questions.map(
-      (q) =>
-        new ProfileQuestionResponseDto(
-          q,
-          experiences[q.workExperienceIndex] ?? null,
-        ),
-    );
+    return this.profileQuestionsService.listProfileQuestions(userId);
   }
 
   @Post('answer')
@@ -100,11 +66,7 @@ export class ProfileQuestionsController {
   async answerQuestion(
     @Req() request: RequestWithUserContext,
     @Body() dto: AnswerProfileQuestionDto,
-  ): Promise<{
-    saved: boolean;
-    profileCompleteness: number;
-    enrichedProfileId: string | null;
-  }> {
+  ): Promise<ProfileQuestionAnswerResult> {
     const userId = request?.userContext?.userId;
     if (!userId) {
       throw new ForbiddenException(
@@ -113,59 +75,7 @@ export class ProfileQuestionsController {
       );
     }
 
-    const question = await this.questionRepository.findOne({
-      where: {
-        id: dto.questionId,
-        userId,
-        source: 'profile' as TailoringQuestionSource,
-      },
-    });
-    if (!question) {
-      throw new NotFoundException(
-        'Profile question not found',
-        ERROR_CODES.PROFILE_QUESTION_NOT_FOUND,
-      );
-    }
-
-    // null = explicit skip ("I don't have this data") → resolved, no text, excluded from enrichment facts
-    if (dto.response === null) {
-      question.userResponse = null;
-      question.isAnswered = true;
-    } else {
-      const trimmed = (dto.response ?? '').trim();
-      question.userResponse = trimmed.length > 0 ? trimmed : null;
-      question.isAnswered = trimmed.length > 0;
-    }
-    await this.questionRepository.save(question);
-
-    await this.resumeProfileEnrichmentService.recalculateCompleteness(userId);
-
-    const all = await this.questionRepository.find({
-      where: { userId, source: 'profile' as TailoringQuestionSource },
-    });
-    const answered = all.filter((q) => q.isAnswered).length;
-    const total = all.length;
-    const profileCompleteness = total > 0 ? answered / total : 1.0;
-
-    if (total > 0 && answered === total) {
-      try {
-        await this.resumeQueueService.addProfileEnrichmentJob(userId);
-        this.logger.log(
-          `Enqueued profile enrichment job for user ${userId} after last question answered`,
-        );
-      } catch (err) {
-        this.logger.warn(
-          `Failed to enqueue profile enrichment job for user ${userId}`,
-          err,
-        );
-      }
-    }
-
-    return {
-      saved: true,
-      profileCompleteness,
-      enrichedProfileId: null,
-    };
+    return this.profileQuestionsService.answerQuestion(userId, dto);
   }
 
   @Post('complete')

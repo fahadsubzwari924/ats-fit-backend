@@ -38,6 +38,7 @@ import {
   TailoringModeResult,
 } from '../interfaces/user-context.interface';
 import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
+import { ActiveProfileQuestionsService } from './active-profile-questions.service';
 
 interface DeltaBullet {
   index: number;
@@ -74,6 +75,7 @@ export class ResumeProfileEnrichmentService {
     private readonly claudeService: ClaudeService,
     private readonly promptService: PromptService,
     private readonly configService: ConfigService,
+    private readonly activeProfileQuestions: ActiveProfileQuestionsService,
   ) {
     this.enrichmentModel = this.configService.get<string>(
       'CLAUDE_ENRICHMENT_MODEL',
@@ -89,35 +91,15 @@ export class ResumeProfileEnrichmentService {
    * is handled here in TypeScript, following Single Responsibility Principle.
    */
   async enrichProfile(userId: string): Promise<EnrichedResumeProfile> {
-    const profileQuestions = await this.questionRepository.find({
-      where: { userId, source: 'profile' as TailoringQuestionSource },
-      order: { orderIndex: 'ASC' },
-    });
+    const { activeExtract: extracted, questions: profileQuestions } =
+      await this.activeProfileQuestions.findForActiveResume(userId);
     if (profileQuestions.length === 0) {
       throw new NotFoundException(
-        'No profile questions found for user',
+        'No profile questions found for the active resume',
         ERROR_CODES.PROFILE_ENRICHMENT_NOT_FOUND,
       );
     }
-
-    const extractedResumeContentId =
-      profileQuestions[0].extractedResumeContentId;
-    if (!extractedResumeContentId) {
-      throw new NotFoundException(
-        'Profile questions not linked to extracted resume',
-        ERROR_CODES.PROFILE_ENRICHMENT_NOT_FOUND,
-      );
-    }
-
-    const extracted = await this.extractedResumeRepository.findOne({
-      where: { id: extractedResumeContentId, userId, isActive: true },
-    });
-    if (!extracted) {
-      throw new NotFoundException(
-        'Extracted resume content not found',
-        ERROR_CODES.PROFILE_ENRICHMENT_NOT_FOUND,
-      );
-    }
+    const extractedResumeContentId = extracted.id;
 
     const originalContent = extracted.structuredContent;
 
@@ -182,10 +164,11 @@ export class ResumeProfileEnrichmentService {
       }
     }
 
-    const answeredCount = profileQuestions.filter((q) => q.isAnswered).length;
-    const totalCount = profileQuestions.length;
-    const profileCompleteness =
-      totalCount > 0 ? answeredCount / totalCount : 1.0;
+    const {
+      questionsTotal: totalCount,
+      questionsAnswered: answeredCount,
+      profileCompleteness,
+    } = this.activeProfileQuestions.summarizeCompletion(profileQuestions);
 
     const existing = await this.enrichedProfileRepository.findOne({
       where: { userId, extractedResumeContentId },
@@ -305,16 +288,16 @@ export class ResumeProfileEnrichmentService {
   }
 
   /**
-   * Get existing enriched profile for user (by user id, latest by extracted content).
+   * Enriched profile of the user's active resume (null when none yet).
    */
   async getProfileForUser(
     userId: string,
   ): Promise<EnrichedResumeProfile | null> {
     if (!userId) return null;
-    return this.enrichedProfileRepository.findOne({
-      where: { userId },
-      order: { updatedAt: 'DESC' },
-    });
+    const activeExtract =
+      await this.activeProfileQuestions.findActiveExtract(userId);
+    if (!activeExtract) return null;
+    return this.getProfile(userId, activeExtract.id);
   }
 
   /**
@@ -438,17 +421,14 @@ export class ResumeProfileEnrichmentService {
     const queueStatus = latestExtracted.queueMessage?.status;
     const processingStatus = this.mapQueueStatusToProcessingStatus(queueStatus);
 
-    const profileQuestions = await this.questionRepository.find({
-      where: { userId, source: 'profile' as TailoringQuestionSource },
-    });
-    const questionsTotal = profileQuestions.length;
-    const questionsAnswered = profileQuestions.filter(
-      (q) => q.isAnswered,
-    ).length;
-    const profileCompleteness =
-      questionsTotal > 0 ? questionsAnswered / questionsTotal : 1.0;
+    const profileQuestions = await this.activeProfileQuestions.findForExtract(
+      userId,
+      latestExtracted.id,
+    );
+    const { questionsTotal, questionsAnswered, profileCompleteness } =
+      this.activeProfileQuestions.summarizeCompletion(profileQuestions);
 
-    const enriched = await this.getProfileForUser(userId);
+    const enriched = await this.getProfile(userId, latestExtracted.id);
     const enrichedProfileId = enriched?.id ?? null;
 
     let tailoringMode: TailoringMode = 'standard';
@@ -493,26 +473,18 @@ export class ResumeProfileEnrichmentService {
    */
   async recalculateCompleteness(userId: string): Promise<void> {
     if (!userId) return;
-    const profileQuestions = await this.questionRepository.find({
-      where: { userId, source: 'profile' as TailoringQuestionSource },
-    });
-    if (profileQuestions.length === 0) return;
+    const { activeExtract, questions } =
+      await this.activeProfileQuestions.findForActiveResume(userId);
+    if (!activeExtract || questions.length === 0) return;
 
-    const extractedResumeContentId =
-      profileQuestions[0].extractedResumeContentId;
-    if (!extractedResumeContentId) return;
+    const { questionsTotal, questionsAnswered, profileCompleteness } =
+      this.activeProfileQuestions.summarizeCompletion(questions);
 
-    const answered = profileQuestions.filter((q) => q.isAnswered).length;
-    const total = profileQuestions.length;
-    const profileCompleteness = total > 0 ? answered / total : 1.0;
-
-    const existing = await this.enrichedProfileRepository.findOne({
-      where: { userId, extractedResumeContentId },
-    });
+    const existing = await this.getProfile(userId, activeExtract.id);
     if (existing) {
       existing.profileCompleteness = profileCompleteness;
-      existing.questionsTotal = total;
-      existing.questionsAnswered = answered;
+      existing.questionsTotal = questionsTotal;
+      existing.questionsAnswered = questionsAnswered;
       await this.enrichedProfileRepository.save(existing);
     }
   }

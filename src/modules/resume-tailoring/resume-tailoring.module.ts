@@ -31,6 +31,8 @@ import { ResumeContentService } from './services/resume-content.service';
 import { ResumeValidationService } from './services/resume-validation.service';
 import { ResumeQueueService } from './services/resume-queue.service';
 import { ResumeProfileEnrichmentService } from './services/resume-profile-enrichment.service';
+import { ActiveProfileQuestionsService } from './services/active-profile-questions.service';
+import { ProfileQuestionsService } from './services/profile-questions.service';
 import { ProfileQuestionSelectionService } from './services/profile-question-selection.service';
 import { ProfileQuestionGenerationService } from './services/profile-question-generation.service';
 import { CoverLetterGenerationService } from './services/cover-letter-generation.service';
@@ -123,6 +125,8 @@ import { MatchScoreClassifierService } from './services/match-score-classifier.s
     ProfileQuestionSelectionService,
     ProfileQuestionGenerationService,
     ResumeProfileEnrichmentService,
+    ActiveProfileQuestionsService,
+    ProfileQuestionsService,
     // Cover Letter Generation
     CoverLetterGenerationService,
     CoverLetterPdfService,
