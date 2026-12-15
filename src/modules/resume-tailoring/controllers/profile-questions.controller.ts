@@ -98,7 +98,7 @@ export class ProfileQuestionsController {
 
     await this.resumeQueueService.addProfileEnrichmentJob(userId);
     this.logger.log(
-      `Enqueued profile enrichment job for user ${userId} via /complete`,
+      `Requested profile enrichment for user ${userId} via /complete`,
     );
     return { enrichedProfileId: null };
   }
