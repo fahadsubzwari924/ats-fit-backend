@@ -553,6 +553,7 @@ export class BatchTailoringV2Service {
       value === 'AI_OVERLOAD' ||
       value === 'AI_PARSING' ||
       value === 'NETWORK' ||
+      value === 'LOW_FIT' ||
       value === 'UNKNOWN'
     );
   }
