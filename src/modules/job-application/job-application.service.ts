@@ -119,7 +119,7 @@ export class JobApplicationService {
         job_description: data.job_description,
         application_source: data.application_source,
         status: initialStatus,
-        applied_at: resolveAppliedAtOnCreate(data),
+        applied_at: resolveAppliedAtOnCreate(data, initialStatus),
         resume_generation_id: data.resume_generation_id,
         resume_content: data.resume_content,
         job_url: data.job_url,
@@ -488,6 +488,8 @@ export class JobApplicationService {
    * Auto-track a job application after a successful resume tailoring.
    *
    * Single source of truth for "generated resume becomes tracked application".
+   * The row enters as `wishlist` (Saved) with no `applied_at`; the user marks
+   * it Applied later.
    * Idempotent via the partial unique index
    * `uq_job_applications_resume_generation_id` — duplicate-key violations are
    * swallowed so the same tailoring (retried batch job, double-fire from
@@ -510,9 +512,8 @@ export class JobApplicationService {
         job_position: input.jobPosition,
         job_description: input.jobDescription,
         application_source: ApplicationSource.TAILORED_RESUME,
-        status: ApplicationStatus.APPLIED,
+        status: ApplicationStatus.WISHLIST,
         resume_generation_id: input.resumeGenerationId,
-        applied_at: new Date().toISOString(),
       });
     } catch (error) {
       if (this.isUniqueResumeGenerationConflict(error)) {
