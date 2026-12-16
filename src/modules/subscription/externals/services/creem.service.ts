@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
 } from '../../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../../shared/constants/error-codes';
+import { resolveCreemServer } from '../utils/resolve-creem-server.util';
 
 /**
  * This is the ONLY file in the codebase permitted to import from the `creem`
@@ -200,12 +201,11 @@ export class CreemService {
       );
     }
 
-    // Creem uses a different host per mode (not a `testMode` flag).
-    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-
+    // Creem uses a different host per mode (not a `testMode` flag), and the
+    // key's prefix says which mode it belongs to.
     this.client = new Creem({
       apiKey,
-      server: isProd ? 'prod' : 'test',
+      server: resolveCreemServer(apiKey),
     });
 
     return this.client;
