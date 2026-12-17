@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { SubscriptionController } from './controllers/subscription.controller';
 import { SubscriptionService } from './services/subscription.service';
+import { SubscriptionOverviewController } from './controllers/subscription-overview.controller';
+import { SubscriptionOverviewService } from './services/subscription-overview.service';
 import { SubscriptionPlanService } from './services/subscription-plan.service';
 import { PaymentService } from '../../shared/services/payment.service';
 import { CreemService } from './externals/services/creem.service';
@@ -25,11 +27,12 @@ import { PaymentHistoryService } from './services/payment-history.service';
     ]),
     UserModule, // Import UserModule to access UserService
   ],
-  controllers: [SubscriptionController],
+  controllers: [SubscriptionController, SubscriptionOverviewController],
   providers: [
     // Core Services
     SubscriptionService,
     SubscriptionPlanService,
+    SubscriptionOverviewService,
 
     // Payment Services
     PaymentService,

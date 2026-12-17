@@ -24,6 +24,7 @@ import { ReplacementQuotaService } from './services/replacement-quota.service';
 import { ReplaceResumeService } from './services/replace-resume.service';
 import { RestoreArchivedResumeService } from './services/restore-archived-resume.service';
 import { ResumeUploadService } from './services/resume-upload.service';
+import { AccountPlanSummaryService } from './services/account-plan-summary.service';
 import { ArchivePurgeService } from '../../shared/services/archive-purge.service';
 
 @Module({
@@ -47,6 +48,7 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
   controllers: [UserController, PastResumesController],
   providers: [
     UserService,
+    AccountPlanSummaryService,
     ResumeContentService,
     ResumeReplacementAuditRepository,
     ReplacementQuotaService,

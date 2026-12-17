@@ -16,6 +16,8 @@ import {
 import { BaseMapperService } from '../../shared/services/base-mapper.service';
 import { UserService } from '../user/user.service';
 import { UserMeResponseDto } from '../user/dtos/user-me-response.dto';
+import { SignInMethod } from '../user/enums/sign-in-method.enum';
+import { PlanSource } from '../../shared/enums/plan-source.enum';
 
 const mockUserRepository = () => ({
   findOne: jest.fn(),
@@ -85,6 +87,11 @@ const buildMeResponse = (
   updated_at: new Date(),
   featureUsage: [],
   uploadedResumes: [],
+  signInMethod: SignInMethod.PASSWORD,
+  planSource: PlanSource.FREE,
+  betaEndsOn: null,
+  creditsResetOn: new Date('2027-01-01T00:00:00Z'),
+  credits: [],
   ...overrides,
 });
 

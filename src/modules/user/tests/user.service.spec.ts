@@ -6,6 +6,7 @@ import { User, UserPlan } from '../../../database/entities/user.entity';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { BetaEntitlementService } from '../../beta-access/services/beta-entitlement.service';
+import { AccountPlanSummaryService } from '../services/account-plan-summary.service';
 
 const mockUserRepository = () => ({
   findOne: jest.fn(),
@@ -25,6 +26,7 @@ describe('UserService', () => {
   let service: UserService;
   let userRepository: ReturnType<typeof mockUserRepository>;
   let rateLimitService: ReturnType<typeof mockRateLimitService>;
+  let accountPlanSummaryService: { summarize: jest.Mock };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -42,13 +44,23 @@ describe('UserService', () => {
           provide: RateLimitService,
           useFactory: mockRateLimitService,
         },
-        { provide: BetaEntitlementService, useValue: {} },
+        {
+          provide: BetaEntitlementService,
+          useValue: {
+            hasActiveBetaAccessFor: jest.fn().mockReturnValue(false),
+          },
+        },
+        {
+          provide: AccountPlanSummaryService,
+          useValue: { summarize: jest.fn() },
+        },
       ],
     }).compile();
 
     service = module.get<UserService>(UserService);
     userRepository = module.get(getRepositoryToken(User));
     rateLimitService = module.get(RateLimitService);
+    accountPlanSummaryService = module.get(AccountPlanSummaryService);
   });
 
   afterEach(() => {
@@ -119,6 +131,60 @@ describe('UserService', () => {
       expect(where.email.objectLiteralParameters).toEqual({
         normalizedEmail: 'alex@x.com',
       });
+    });
+  });
+
+  describe('getCurrentUser', () => {
+    it('keeps every existing key and adds the account plan fields', async () => {
+      const user = {
+        id: 'user-1',
+        full_name: 'Sam',
+        email: 'sam@x.com',
+        plan: UserPlan.FREEMIUM,
+        user_type: 'registered',
+        is_active: true,
+        onboarding_completed: true,
+        created_at: new Date(),
+        updated_at: new Date(),
+        uploadedResumes: [],
+      };
+      userRepository.findOne.mockResolvedValue(user);
+      rateLimitService.getFormattedFeatureUsage.mockResolvedValue([]);
+      accountPlanSummaryService.summarize.mockResolvedValue({
+        signInMethod: 'password',
+        planSource: 'free',
+        betaEndsOn: null,
+        creditsResetOn: new Date('2027-01-01T00:00:00Z'),
+        credits: [],
+      });
+
+      const me = await service.getCurrentUser('user-1');
+
+      expect(Object.keys(me).sort()).toEqual(
+        [
+          'id',
+          'full_name',
+          'email',
+          'plan',
+          'isPremium',
+          'user_type',
+          'is_active',
+          'onboarding_completed',
+          'created_at',
+          'updated_at',
+          'featureUsage',
+          'uploadedResumes',
+          'signInMethod',
+          'planSource',
+          'betaEndsOn',
+          'creditsResetOn',
+          'credits',
+        ].sort(),
+      );
+      expect(accountPlanSummaryService.summarize).toHaveBeenCalledWith(
+        user,
+        [],
+      );
     });
   });
 });
