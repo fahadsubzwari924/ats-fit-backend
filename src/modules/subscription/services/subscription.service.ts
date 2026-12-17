@@ -706,6 +706,9 @@ export class SubscriptionService {
     [PaymentEventType.SUBSCRIPTION_RENEWED]: SubscriptionStatus.ACTIVE,
     [PaymentEventType.SUBSCRIPTION_TRIALING]: SubscriptionStatus.ACTIVE,
     [PaymentEventType.SUBSCRIPTION_PAYMENT_FAILED]: SubscriptionStatus.PAST_DUE,
+    // No `unpaid` value in the Postgres enum; ending for non-payment reads
+    // as expired everywhere (overview, access checks).
+    [PaymentEventType.SUBSCRIPTION_UNPAID]: SubscriptionStatus.EXPIRED,
     [PaymentEventType.SUBSCRIPTION_CANCEL_SCHEDULED]:
       SubscriptionStatus.SCHEDULED_CANCEL,
     [PaymentEventType.SUBSCRIPTION_CANCELLED]: SubscriptionStatus.CANCELLED,

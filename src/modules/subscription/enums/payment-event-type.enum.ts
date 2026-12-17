@@ -10,6 +10,8 @@ export enum PaymentEventType {
   SUBSCRIPTION_ACTIVATED = 'subscription.activated',
   SUBSCRIPTION_RENEWED = 'subscription.renewed',
   SUBSCRIPTION_PAYMENT_FAILED = 'subscription.payment_failed',
+  /** The gateway stopped trying to collect a failed payment: Pro ends. */
+  SUBSCRIPTION_UNPAID = 'subscription.unpaid',
   SUBSCRIPTION_CANCEL_SCHEDULED = 'subscription.cancel_scheduled',
   SUBSCRIPTION_CANCELLED = 'subscription.cancelled',
   SUBSCRIPTION_EXPIRED = 'subscription.expired',

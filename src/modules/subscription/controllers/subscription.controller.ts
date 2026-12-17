@@ -916,6 +916,7 @@ export class SubscriptionController {
 
       case PaymentEventType.SUBSCRIPTION_CANCELLED:
       case PaymentEventType.SUBSCRIPTION_EXPIRED:
+      case PaymentEventType.SUBSCRIPTION_UNPAID:
         await this.subscriptionService.handleSubscriptionDeactivated(
           event,
           user,
