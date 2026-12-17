@@ -147,4 +147,31 @@ describe('JobApplicationService (create paths)', () => {
       expect(jobApplicationRepository.save).not.toHaveBeenCalled();
     });
   });
+
+  describe('createJobApplication dates (T3)', () => {
+    it('saves follow_up_date and interview_scheduled_at', async () => {
+      const created = await service.createJobApplication({
+        user_id: userId,
+        company_name: 'Acme',
+        job_position: 'Engineer',
+        application_source: ApplicationSource.DIRECT_APPLY,
+        status: ApplicationStatus.APPLIED,
+        applied_at: '2026-12-10T09:00:00.000Z',
+        follow_up_date: '2026-12-17T09:00:00.000Z',
+        interview_scheduled_at: '2026-12-20T15:00:00.000Z',
+      });
+
+      expect(created.follow_up_date.toISOString()).toBe(
+        '2026-12-17T09:00:00.000Z',
+      );
+      expect(created.interview_scheduled_at.toISOString()).toBe(
+        '2026-12-20T15:00:00.000Z',
+      );
+      expect(created.status_history[0]).toMatchObject({
+        from: null,
+        to: ApplicationStatus.APPLIED,
+        effective_at: '2026-12-10T09:00:00.000Z',
+      });
+    });
+  });
 });

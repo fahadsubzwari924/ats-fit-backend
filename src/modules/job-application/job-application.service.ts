@@ -154,6 +154,12 @@ export class JobApplicationService {
         decision_deadline: data.decision_deadline
           ? new Date(data.decision_deadline as string)
           : undefined,
+        follow_up_date: data.follow_up_date
+          ? new Date(data.follow_up_date)
+          : undefined,
+        interview_scheduled_at: data.interview_scheduled_at
+          ? new Date(data.interview_scheduled_at)
+          : undefined,
         next_action: data.next_action,
         recruiter_name: data.recruiter_name,
         recruiter_email: data.recruiter_email,
