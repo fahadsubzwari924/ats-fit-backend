@@ -34,20 +34,14 @@ export class AccountPlanSummaryService {
     featureUsage: IFeatureUsage[],
     now: Date = new Date(),
   ): Promise<AccountPlanSummary> {
-    // Same rule as `hasPaidAccess`: a cancelling row counts only until ends_at.
-    const hasPaidSubscription = await this.userSubscriptionRepository.exists({
-      where: [
-        { user_id: user.id, status: In([...OPEN_ENDED_PAID_STATUSES]) },
-        {
-          user_id: user.id,
-          status: CANCELLING_STATUS,
-          ends_at: MoreThan(now),
-        },
-      ],
+    const hasAnySubscription = await this.userSubscriptionRepository.existsBy({
+      user_id: user.id,
     });
+    const hasPaidSubscription =
+      hasAnySubscription && (await this.hasPaidSubscription(user.id, now));
     const { planSource, betaEndsOn } = resolvePlanSource(
       user,
-      hasPaidSubscription,
+      { hasPaidSubscription, hasAnySubscription },
       now,
     );
 
@@ -58,6 +52,16 @@ export class AccountPlanSummaryService {
       creditsResetOn: nextCreditsResetDate(now),
       credits: featureUsage.map(toFeatureCredit),
     };
+  }
+
+  /** Same rule as `hasPaidAccess`: a cancelling row counts only until ends_at. */
+  private hasPaidSubscription(userId: string, now: Date): Promise<boolean> {
+    return this.userSubscriptionRepository.exists({
+      where: [
+        { user_id: userId, status: In([...OPEN_ENDED_PAID_STATUSES]) },
+        { user_id: userId, status: CANCELLING_STATUS, ends_at: MoreThan(now) },
+      ],
+    });
   }
 }
 

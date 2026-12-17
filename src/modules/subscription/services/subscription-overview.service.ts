@@ -79,7 +79,12 @@ export class SubscriptionOverviewService {
       eligibility: resolveCheckoutEligibility(subscriptions, now),
       planSource: resolvePlanSource(
         user,
-        subscriptions.some((subscription) => hasPaidAccess(subscription, now)),
+        {
+          hasPaidSubscription: subscriptions.some((subscription) =>
+            hasPaidAccess(subscription, now),
+          ),
+          hasAnySubscription: subscriptions.length > 0,
+        },
         now,
       ),
       lastCharge,

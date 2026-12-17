@@ -13,3 +13,11 @@ export interface PlanSourceResolution {
   /** Set only for a free user whose beta access has already ended. */
   betaEndedOn: Date | null;
 }
+
+/** What the user's `user_subscriptions` rows say about their plan. */
+export interface SubscriptionHistory {
+  /** A row still gives paid access (see `hasPaidAccess`). */
+  hasPaidSubscription: boolean;
+  /** The user has any row at all, past or present. */
+  hasAnySubscription: boolean;
+}

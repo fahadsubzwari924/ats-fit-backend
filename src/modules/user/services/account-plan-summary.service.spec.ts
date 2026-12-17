@@ -38,11 +38,14 @@ function userWith(overrides: Partial<User>): User {
 }
 
 describe('AccountPlanSummaryService', () => {
-  let subscriptionRepo: { exists: jest.Mock };
+  let subscriptionRepo: { exists: jest.Mock; existsBy: jest.Mock };
   let service: AccountPlanSummaryService;
 
   beforeEach(() => {
-    subscriptionRepo = { exists: jest.fn().mockResolvedValue(false) };
+    subscriptionRepo = {
+      exists: jest.fn().mockResolvedValue(false),
+      existsBy: jest.fn().mockResolvedValue(false),
+    };
     service = new AccountPlanSummaryService(
       subscriptionRepo as unknown as Repository<UserSubscription>,
     );
@@ -63,6 +66,7 @@ describe('AccountPlanSummaryService', () => {
   });
 
   it('checks paid subscriptions for this user only', async () => {
+    subscriptionRepo.existsBy.mockResolvedValue(true);
     await service.summarize(userWith({ id: 'user-9' }), [], now);
     expect(subscriptionRepo.exists).toHaveBeenCalledWith({
       where: [
@@ -93,6 +97,7 @@ describe('AccountPlanSummaryService', () => {
   });
 
   it('beta user with a paid subscription: plan source subscription', async () => {
+    subscriptionRepo.existsBy.mockResolvedValue(true);
     subscriptionRepo.exists.mockResolvedValue(true);
     const summary = await service.summarize(
       userWith({
@@ -130,6 +135,25 @@ describe('AccountPlanSummaryService', () => {
       now,
     );
     expect(summary.planSource).toBe(PlanSource.GRANTED);
+  });
+
+  it('no subscription rows at all: skips the paid-subscription query', async () => {
+    await service.summarize(userWith({ id: 'user-9' }), [], now);
+    expect(subscriptionRepo.existsBy).toHaveBeenCalledWith({
+      user_id: 'user-9',
+    });
+    expect(subscriptionRepo.exists).not.toHaveBeenCalled();
+  });
+
+  it('premium user with only past subscription rows: free, not granted', async () => {
+    subscriptionRepo.existsBy.mockResolvedValue(true);
+    subscriptionRepo.exists.mockResolvedValue(false);
+    const summary = await service.summarize(
+      userWith({ plan: UserPlan.PREMIUM }),
+      [],
+      now,
+    );
+    expect(summary.planSource).toBe(PlanSource.FREE);
   });
 
   it('credits reset at 00:00 UTC on the 1st of next month', async () => {

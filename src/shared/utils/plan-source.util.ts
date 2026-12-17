@@ -1,24 +1,26 @@
 import { UserPlan } from '../../database/entities/user.entity';
 import { PlanSource } from '../enums/plan-source.enum';
 import {
-  PlanSourceUserFields,
   PlanSourceResolution,
+  PlanSourceUserFields,
+  SubscriptionHistory,
 } from '../interfaces/plan-source.interface';
 
 /**
  * Decides where the user's plan comes from (owner decision, 17 Dec 2026):
  * a paid subscription wins over beta; active beta gives Pro until
- * `beta_access_until`; `users.plan = premium` without either is `granted`
- * (the same rule that makes `isPremium` true); after beta ends the user is a
+ * `beta_access_until`; `users.plan = premium` for a user who never had a
+ * subscription row is a manual grant (`granted`). A premium user with only
+ * past rows is free: their downgrade just hasn't run yet. After beta ends the user is a
  * normal free user and `betaEndedOn` lets the Plan tab say "Your beta ended
  * on <date>".
  */
 export function resolvePlanSource(
   user: PlanSourceUserFields,
-  hasPaidSubscription: boolean,
+  history: SubscriptionHistory,
   now: Date = new Date(),
 ): PlanSourceResolution {
-  if (hasPaidSubscription) {
+  if (history.hasPaidSubscription) {
     return {
       planSource: PlanSource.SUBSCRIPTION,
       betaEndsOn: null,
@@ -35,7 +37,7 @@ export function resolvePlanSource(
     };
   }
 
-  if (user.plan === UserPlan.PREMIUM) {
+  if (user.plan === UserPlan.PREMIUM && !history.hasAnySubscription) {
     return {
       planSource: PlanSource.GRANTED,
       betaEndsOn: null,

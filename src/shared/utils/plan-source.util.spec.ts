@@ -6,6 +6,18 @@ describe('resolvePlanSource', () => {
   const now = new Date('2026-12-17T12:00:00Z');
   const future = new Date('2027-01-31T00:00:00Z');
   const past = new Date('2026-11-30T00:00:00Z');
+  const noSubscriptions = {
+    hasPaidSubscription: false,
+    hasAnySubscription: false,
+  };
+  const paidSubscription = {
+    hasPaidSubscription: true,
+    hasAnySubscription: true,
+  };
+  const pastSubscriptionOnly = {
+    hasPaidSubscription: false,
+    hasAnySubscription: true,
+  };
 
   it('active beta without a paid subscription is beta until beta_access_until', () => {
     expect(
@@ -15,7 +27,7 @@ describe('resolvePlanSource', () => {
           is_beta_user: true,
           beta_access_until: future,
         },
-        false,
+        noSubscriptions,
         now,
       ),
     ).toEqual({
@@ -33,7 +45,7 @@ describe('resolvePlanSource', () => {
           is_beta_user: true,
           beta_access_until: future,
         },
-        true,
+        paidSubscription,
         now,
       ),
     ).toEqual({
@@ -51,7 +63,7 @@ describe('resolvePlanSource', () => {
           is_beta_user: true,
           beta_access_until: past,
         },
-        false,
+        noSubscriptions,
         now,
       ),
     ).toEqual({
@@ -69,7 +81,7 @@ describe('resolvePlanSource', () => {
           is_beta_user: false,
           beta_access_until: null,
         },
-        false,
+        noSubscriptions,
         now,
       ),
     ).toEqual({
@@ -87,7 +99,7 @@ describe('resolvePlanSource', () => {
           is_beta_user: false,
           beta_access_until: future,
         },
-        false,
+        noSubscriptions,
         now,
       ).planSource,
     ).toBe(PlanSource.FREE);
@@ -102,7 +114,7 @@ describe('resolvePlanSource', () => {
             is_beta_user: false,
             beta_access_until: null,
           },
-          false,
+          noSubscriptions,
           now,
         ),
       ).toEqual({
@@ -120,7 +132,7 @@ describe('resolvePlanSource', () => {
             is_beta_user: true,
             beta_access_until: future,
           },
-          false,
+          noSubscriptions,
           now,
         ).planSource,
       ).toBe(PlanSource.BETA);
@@ -134,7 +146,7 @@ describe('resolvePlanSource', () => {
             is_beta_user: false,
             beta_access_until: null,
           },
-          true,
+          paidSubscription,
           now,
         ).planSource,
       ).toBe(PlanSource.SUBSCRIPTION);
@@ -148,13 +160,49 @@ describe('resolvePlanSource', () => {
             is_beta_user: true,
             beta_access_until: past,
           },
-          false,
+          noSubscriptions,
           now,
         ),
       ).toEqual({
         planSource: PlanSource.GRANTED,
         betaEndsOn: null,
         betaEndedOn: null,
+      });
+    });
+
+    it('premium with only past subscription rows is free, not granted (downgrade pending)', () => {
+      expect(
+        resolvePlanSource(
+          {
+            plan: UserPlan.PREMIUM,
+            is_beta_user: false,
+            beta_access_until: null,
+          },
+          pastSubscriptionOnly,
+          now,
+        ),
+      ).toEqual({
+        planSource: PlanSource.FREE,
+        betaEndsOn: null,
+        betaEndedOn: null,
+      });
+    });
+
+    it('premium with only past rows and an ended beta: free with betaEndedOn', () => {
+      expect(
+        resolvePlanSource(
+          {
+            plan: UserPlan.PREMIUM,
+            is_beta_user: true,
+            beta_access_until: past,
+          },
+          pastSubscriptionOnly,
+          now,
+        ),
+      ).toEqual({
+        planSource: PlanSource.FREE,
+        betaEndsOn: null,
+        betaEndedOn: past,
       });
     });
   });

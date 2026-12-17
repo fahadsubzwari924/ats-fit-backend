@@ -216,6 +216,39 @@ describe('SubscriptionOverviewService', () => {
     });
   });
 
+  it('overdue scheduled cancel + plan premium (downgrade pending): free and expired', async () => {
+    givenUser({ plan: UserPlan.PREMIUM });
+    subscriptionRepo.find.mockResolvedValue([
+      Object.assign(activeRow('user-1'), {
+        status: SubscriptionStatus.SCHEDULED_CANCEL,
+        is_cancelled: true,
+        ends_at: new Date('2026-12-16T00:00:00Z'),
+      }),
+    ]);
+
+    expect(await service.getOverview('user-1', now)).toMatchObject({
+      status: SubscriptionOverviewStatus.EXPIRED,
+      planSource: PlanSource.FREE,
+      canStartCheckout: true,
+    });
+  });
+
+  it('expired row + plan premium (downgrade pending): free', async () => {
+    givenUser({ plan: UserPlan.PREMIUM });
+    subscriptionRepo.find.mockResolvedValue([
+      Object.assign(activeRow('user-1'), {
+        status: SubscriptionStatus.EXPIRED,
+        is_active: false,
+        ends_at: new Date('2026-12-01T00:00:00Z'),
+      }),
+    ]);
+
+    expect(await service.getOverview('user-1', now)).toMatchObject({
+      status: SubscriptionOverviewStatus.EXPIRED,
+      planSource: PlanSource.FREE,
+    });
+  });
+
   it('404s when the user does not exist', async () => {
     userService.getUserById.mockResolvedValue(null);
 
