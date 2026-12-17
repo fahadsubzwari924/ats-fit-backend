@@ -1204,7 +1204,8 @@ export class SubscriptionService {
       subscription_plan_id: plan.id,
       user_id: user.id,
       status,
-      amount: plan.price,
+      // Last-known plan amount until the event's own charge overrides it.
+      amount: plan.price ?? 0,
       currency: plan.currency,
       ...this.chargedAmount(event),
       starts_at: event.periodStart ?? now,

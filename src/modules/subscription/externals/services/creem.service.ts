@@ -31,6 +31,7 @@ type CheckoutEntity = Awaited<ReturnType<CreemClient['checkouts']['create']>>;
 type SubscriptionEntity = Awaited<
   ReturnType<CreemClient['subscriptions']['get']>
 >;
+type ProductEntity = Awaited<ReturnType<CreemClient['products']['get']>>;
 type CancelSubscriptionRequestEntity = Parameters<
   CreemClient['subscriptions']['cancel']
 >[1];
@@ -152,6 +153,33 @@ export class CreemService {
       throw this.mapCreemError(
         error,
         `Subscription cancellation failed: ${this.extractErrorMessage(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Retrieves a product (read-only). `price` is in integer minor units.
+   * Docs: https://docs.creem.io/api-reference/endpoint/get-product
+   */
+  async getProduct(
+    productId: string,
+    timeoutMs?: number,
+  ): Promise<ProductEntity> {
+    try {
+      return await this.getClient().products.get(
+        productId,
+        timeoutMs ? { timeoutMs } : undefined,
+      );
+    } catch (error) {
+      if (error instanceof CustomHttpException) {
+        throw error;
+      }
+
+      this.logCreemError(`Failed to get Creem product: ${productId}`, error);
+
+      throw this.mapCreemError(
+        error,
+        `Failed to retrieve product: ${this.extractErrorMessage(error)}`,
       );
     }
   }

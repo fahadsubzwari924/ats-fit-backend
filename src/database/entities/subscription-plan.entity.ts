@@ -24,8 +24,12 @@ export class SubscriptionPlan {
   @Column({ type: 'text' })
   description: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
-  price: number;
+  /**
+   * Last-known amount read from the payment provider (major units). The
+   * provider is the source of truth; NULL means not read yet.
+   */
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  price: number | null;
 
   @Column({ length: 3 })
   currency: string;
@@ -46,6 +50,13 @@ export class SubscriptionPlan {
     nullable: true,
   })
   billing_cycle: BillingCycle;
+
+  /** Founding-rate twin of `base_plan_id`; never listed on its own. */
+  @Column({ name: 'is_founding', default: false })
+  is_founding: boolean;
+
+  @Column({ name: 'base_plan_id', type: 'uuid', nullable: true })
+  base_plan_id: string | null;
 
   // Relationships
   @OneToMany(() => PaymentHistory, (payment) => payment.subscription_plan)

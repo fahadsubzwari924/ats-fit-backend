@@ -229,7 +229,7 @@ export class PaymentHistoryService {
       );
       return { amount: 0, currency: Currency.USD };
     }
-    return { amount: plan.price, currency: plan.currency };
+    return { amount: plan.price ?? 0, currency: plan.currency };
   }
 
   /**

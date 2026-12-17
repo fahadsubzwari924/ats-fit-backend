@@ -18,7 +18,6 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from '../services/subscription.service';
 import { SubscriptionPlanService } from '../services/subscription-plan.service';
 import { PaymentService } from '../../../shared/services/payment.service';
@@ -26,6 +25,9 @@ import { PaymentHistoryService } from '../services/payment-history.service';
 import { UserService } from '../../user/user.service';
 import { CreateSubscriptionDto } from '../dtos/subscription.dto';
 import { SubscriptionPlanResponseDto } from '../dtos/subscription-plan.dto';
+import { PublicPlanResponseDto } from '../pricing/dtos/public-plan-response.dto';
+import { PlanCatalogService } from '../pricing/services/plan-catalog.service';
+import { FoundingPlanService } from '../pricing/services/founding-plan.service';
 import { User } from '../../../database/entities/user.entity';
 import { SubscriptionPlan } from '../../../database/entities/subscription-plan.entity';
 import { CheckoutResponseDto } from '../dtos/checkout-response.dto';
@@ -64,7 +66,8 @@ export class SubscriptionController {
     private readonly paymentHistoryService: PaymentHistoryService, // ✅ Payment history handling
     private readonly subscriptionPlanService: SubscriptionPlanService,
     private readonly userService: UserService,
-    private readonly configService: ConfigService,
+    private readonly planCatalogService: PlanCatalogService,
+    private readonly foundingPlanService: FoundingPlanService,
   ) {}
 
   @Post('checkout')
@@ -214,16 +217,20 @@ export class SubscriptionController {
    * @returns Promise<CheckoutResponse> - The checkout session response
    */
   private async createPaymentCheckout(
-    subscriptionPlan: any,
+    requestedPlan: SubscriptionPlan,
     createSubscriptionDto: CreateSubscriptionDto,
     userId: string,
   ) {
-    const checkoutRequest: {
-      variantId: string;
-      email?: string;
-      customData: Record<string, any>;
-      discountCode?: string;
-    } = {
+    const subscriptionPlan = await this.foundingPlanService.resolveCheckoutPlan(
+      requestedPlan,
+      await this.isFoundingRateLocked(userId),
+    );
+
+    this.logger.log(
+      `Creating checkout session for user ${userId} with plan ${subscriptionPlan.id}`,
+    );
+
+    return await this.paymentService.createCheckout({
       variantId: subscriptionPlan.payment_gateway_product_id,
       email: createSubscriptionDto.metadata?.email,
       customData: {
@@ -231,43 +238,21 @@ export class SubscriptionController {
         plan_id: subscriptionPlan.id,
         email: createSubscriptionDto.metadata?.email,
       },
-    };
+    });
+  }
 
-    // Founding rate lock: apply discount code for Pro Monthly plans when user has founding_rate_locked = true
-    const isMonthlyPlan =
-      subscriptionPlan.billing_cycle?.toLowerCase() === 'monthly';
-
-    if (isMonthlyPlan) {
-      try {
-        const user = await this.userService.getUserById(userId);
-        if (user?.founding_rate_locked === true) {
-          const couponCode = this.configService.get<string>(
-            'CREEM_FOUNDING_DISCOUNT_CODE',
-          );
-          if (couponCode) {
-            checkoutRequest.discountCode = couponCode;
-            this.logger.log(
-              `[BetaAccess] Applying founding rate discount for user ${userId}`,
-            );
-          } else {
-            this.logger.warn(
-              `[BetaAccess] WARN: CREEM_FOUNDING_DISCOUNT_CODE not configured — founding rate not applied`,
-            );
-          }
-        }
-      } catch (err) {
-        // Non-fatal: log and continue without discount rather than blocking checkout
-        this.logger.warn(
-          `[BetaAccess] Could not load user for founding rate check: ${err?.message}`,
-        );
-      }
+  /** Non-fatal: if the user can't be read, they are charged the regular rate. */
+  private async isFoundingRateLocked(userId?: string): Promise<boolean> {
+    if (!userId) return false;
+    try {
+      const user = await this.userService.getUserById(userId);
+      return user?.founding_rate_locked === true;
+    } catch (err) {
+      this.logger.warn(
+        `[BetaAccess] Could not load user ${userId} for founding rate check: ${(err as Error)?.message}`,
+      );
+      return false;
     }
-
-    this.logger.log(
-      `Creating checkout session for user ${userId} with plan ${subscriptionPlan.id}`,
-    );
-
-    return await this.paymentService.createCheckout(checkoutRequest);
   }
 
   @Get('subscriptions/:id')
@@ -402,45 +387,24 @@ export class SubscriptionController {
 
   // Subscription Plan Endpoints
 
+  @Public()
   @Get('plans')
-  @ApiOperation({ summary: 'Get all active subscription plans' })
+  @ApiOperation({
+    summary:
+      'Active plans priced from the payment provider. Public; a signed-in founding user sees the founding amount on the plan it replaces.',
+  })
   @ApiResponse({
     status: 200,
     description: 'Returns all active subscription plans',
-    type: [SubscriptionPlanResponseDto],
+    type: [PublicPlanResponseDto],
   })
-  async getSubscriptionPlans() {
-    try {
-      this.logger.log('Retrieving all active subscription plans');
-
-      // Get all active subscription plans
-      const plans = await this.subscriptionPlanService.findAll();
-
-      this.logger.log(`Retrieved ${plans.length} active subscription plans`);
-      return plans;
-    } catch (error) {
-      this.logger.error(
-        'getSubscriptionPlans -> Error retrieving subscription plans:',
-        {
-          error: error.message,
-          stack: error.stack,
-        },
-      );
-
-      // Re-throw known exceptions to maintain proper error responses
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException
-      ) {
-        throw error;
-      }
-
-      // Handle unexpected errors (database connection issues, etc.)
-      throw new BadRequestException(
-        'Failed to retrieve subscription plans',
-        ERROR_CODES.BAD_REQUEST,
-      );
-    }
+  async getSubscriptionPlans(
+    @Req() request: RequestWithUserContext,
+  ): Promise<PublicPlanResponseDto[]> {
+    const isFoundingRateLocked = await this.isFoundingRateLocked(
+      request?.userContext?.userId,
+    );
+    return this.planCatalogService.listPlans(isFoundingRateLocked);
   }
 
   @Get('plans/:id')
