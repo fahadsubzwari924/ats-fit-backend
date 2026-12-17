@@ -9,21 +9,25 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
+import {
+  JOB_DESCRIPTION_LIMIT_MESSAGES,
+  JOB_INPUT_LIMITS,
+} from '../../../shared/constants/job-input-limits.constants';
 
 export class GenerateTailoredResumeDto {
   @ApiProperty({
     description: 'Job position title/name',
     example: 'Senior Full Stack Developer',
-    minLength: 2,
-    maxLength: 100,
+    minLength: JOB_INPUT_LIMITS.POSITION_MIN_LENGTH,
+    maxLength: JOB_INPUT_LIMITS.POSITION_MAX_LENGTH,
   })
   @IsString()
   @IsNotEmpty()
-  @MinLength(2, {
-    message: 'Job position must be at least 2 characters long',
+  @MinLength(JOB_INPUT_LIMITS.POSITION_MIN_LENGTH, {
+    message: `Job position must be at least ${JOB_INPUT_LIMITS.POSITION_MIN_LENGTH} characters long`,
   })
-  @MaxLength(100, {
-    message: 'Job position cannot exceed 100 characters',
+  @MaxLength(JOB_INPUT_LIMITS.POSITION_MAX_LENGTH, {
+    message: `Job position cannot exceed ${JOB_INPUT_LIMITS.POSITION_MAX_LENGTH} characters`,
   })
   @Transform(
     ({ value }) => (typeof value === 'string' ? value.trim() : value) as string,
@@ -35,16 +39,16 @@ export class GenerateTailoredResumeDto {
       'Complete job description with requirements and responsibilities',
     example:
       'We are looking for a Senior Full Stack Developer with 5+ years experience...',
-    minLength: 50,
-    maxLength: 15000,
+    minLength: JOB_INPUT_LIMITS.DESCRIPTION_MIN_LENGTH,
+    maxLength: JOB_INPUT_LIMITS.DESCRIPTION_MAX_LENGTH,
   })
   @IsString()
   @IsNotEmpty()
-  @MinLength(50, {
-    message: 'Job description must be at least 50 characters long',
+  @MinLength(JOB_INPUT_LIMITS.DESCRIPTION_MIN_LENGTH, {
+    message: JOB_DESCRIPTION_LIMIT_MESSAGES.TOO_SHORT,
   })
-  @MaxLength(15000, {
-    message: 'Job description cannot exceed 15,000 characters',
+  @MaxLength(JOB_INPUT_LIMITS.DESCRIPTION_MAX_LENGTH, {
+    message: JOB_DESCRIPTION_LIMIT_MESSAGES.TOO_LONG,
   })
   @Transform(
     ({ value }) => (typeof value === 'string' ? value.trim() : value) as string,
@@ -54,16 +58,16 @@ export class GenerateTailoredResumeDto {
   @ApiProperty({
     description: 'Company name',
     example: 'Google Inc.',
-    minLength: 2,
-    maxLength: 100,
+    minLength: JOB_INPUT_LIMITS.COMPANY_NAME_MIN_LENGTH,
+    maxLength: JOB_INPUT_LIMITS.COMPANY_NAME_MAX_LENGTH,
   })
   @IsString()
   @IsNotEmpty()
-  @MinLength(2, {
-    message: 'Company name must be at least 2 characters long',
+  @MinLength(JOB_INPUT_LIMITS.COMPANY_NAME_MIN_LENGTH, {
+    message: `Company name must be at least ${JOB_INPUT_LIMITS.COMPANY_NAME_MIN_LENGTH} characters long`,
   })
-  @MaxLength(100, {
-    message: 'Company name cannot exceed 100 characters',
+  @MaxLength(JOB_INPUT_LIMITS.COMPANY_NAME_MAX_LENGTH, {
+    message: `Company name cannot exceed ${JOB_INPUT_LIMITS.COMPANY_NAME_MAX_LENGTH} characters`,
   })
   @Transform(
     ({ value }) => (typeof value === 'string' ? value.trim() : value) as string,

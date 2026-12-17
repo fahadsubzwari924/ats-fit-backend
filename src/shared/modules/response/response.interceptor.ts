@@ -9,6 +9,7 @@ import { map } from 'rxjs/operators';
 import { ResponseService } from './response.service';
 import { Request } from 'express';
 import { ApiResponseDto } from './response.dto';
+import { isSsePath } from '../../constants/sse-paths.constants';
 
 /**
  * Routes whose responses must NOT be wrapped in ApiResponseDto.
@@ -22,9 +23,8 @@ import { ApiResponseDto } from './response.dto';
  *      a single snapshot) to be treated as a regular response, closing the
  *      stream and triggering EventSource auto-reconnect loops.
  *
- * Match the same SSE allowlist as `JwtStrategy` so this stays in sync.
+ * The list is `SSE_PATHS`, shared with `JwtStrategy`.
  */
-const NO_WRAP_PATHS: RegExp[] = [/\/batch\/v2\/[^/]+\/events$/];
 
 @Injectable()
 export class ResponseInterceptor<T> implements NestInterceptor<
@@ -40,7 +40,7 @@ export class ResponseInterceptor<T> implements NestInterceptor<
     const request = context.switchToHttp().getRequest<Request>();
     const path = (request.originalUrl || request.url || '').split('?')[0];
 
-    if (NO_WRAP_PATHS.some((re) => re.test(path))) {
+    if (isSsePath(path)) {
       return next.handle();
     }
 

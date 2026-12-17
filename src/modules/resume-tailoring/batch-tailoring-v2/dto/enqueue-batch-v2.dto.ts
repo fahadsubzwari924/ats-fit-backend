@@ -13,23 +13,34 @@ import {
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BATCH_V2_MAX_JOBS } from '../constants/batch-tailoring-v2.constants';
+import { JOB_INPUT_LIMITS as LIMITS } from '../../../../shared/constants/job-input-limits.constants';
 
 export class EnqueueBatchV2JobDto {
-  @ApiProperty()
+  @ApiProperty({
+    minLength: LIMITS.POSITION_MIN_LENGTH,
+    maxLength: LIMITS.POSITION_MAX_LENGTH,
+  })
   @IsString()
-  @MinLength(1)
-  @MaxLength(255)
+  @MinLength(LIMITS.POSITION_MIN_LENGTH)
+  @MaxLength(LIMITS.POSITION_MAX_LENGTH)
   jobPosition: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    minLength: LIMITS.COMPANY_NAME_MIN_LENGTH,
+    maxLength: LIMITS.COMPANY_NAME_MAX_LENGTH,
+  })
   @IsString()
-  @MinLength(1)
-  @MaxLength(255)
+  @MinLength(LIMITS.COMPANY_NAME_MIN_LENGTH)
+  @MaxLength(LIMITS.COMPANY_NAME_MAX_LENGTH)
   companyName: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    minLength: LIMITS.DESCRIPTION_MIN_LENGTH,
+    maxLength: LIMITS.DESCRIPTION_MAX_LENGTH,
+  })
   @IsString()
-  @MinLength(20)
+  @MinLength(LIMITS.DESCRIPTION_MIN_LENGTH)
+  @MaxLength(LIMITS.DESCRIPTION_MAX_LENGTH)
   jobDescription: string;
 
   @ApiPropertyOptional({

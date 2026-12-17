@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JobRelevanceService } from '../../job-relevance/job-relevance.service';
 import { isLowFit } from '../../job-relevance/utils/fit-band.util';
+import { countPdfPages } from '../utils/pdf-page-count.util';
 import type { JobRelevanceProfileSource } from '../../job-relevance/interfaces/job-relevance-input.interface';
 import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
 import { ResumeProfileEnrichmentService } from './resume-profile-enrichment.service';
@@ -40,6 +41,9 @@ import { ResumeReplacementErrorCode } from '../../../shared/enums/resume-replace
 import { KeywordMatchScoringService } from './keyword-match-scoring.service';
 import { MatchScoreClassifierService } from './match-score-classifier.service';
 import { JobTailoringLinkService } from '../../job-application/services/job-tailoring-link.service';
+import { TailoringStage } from '../enums/tailoring-stage.enum';
+import type { TailoringStageUpdate } from '../interfaces/tailoring-stage.interface';
+import { countChangedBullets } from '../utils/tailoring-progress.util';
 
 /**
  * Resume Generation Orchestrator Service
@@ -110,6 +114,22 @@ export class ResumeGenerationOrchestratorService {
       if (error instanceof Error && error.name === 'AbortError') throw error;
       this.logStageError(stage, input, error);
       throw error;
+    }
+  }
+
+  /**
+   * Tell the caller a named step has begun. Progress reporting is advisory:
+   * a failing listener is logged and never fails the tailoring.
+   */
+  private async reportStage(
+    input: ResumeGenerationInput,
+    update: TailoringStageUpdate,
+  ): Promise<void> {
+    if (!input.onStage) return;
+    try {
+      await input.onStage(update);
+    } catch (listenerError) {
+      this.logStageError(`report-stage:${update.stage}`, input, listenerError);
     }
   }
 
@@ -341,6 +361,7 @@ export class ResumeGenerationOrchestratorService {
     signal: AbortSignal,
   ): Promise<ResumeGenerationResult> {
     const startTime = Date.now();
+    await this.reportStage(input, { stage: TailoringStage.READING_JOB });
 
     if (!input.resumeFile) {
       await this.withStage('profile-readiness', input, () =>
@@ -359,6 +380,7 @@ export class ResumeGenerationOrchestratorService {
         this.runAnalysisAndProcessing(input),
       );
     this.throwIfAborted(signal, 'post-analysis');
+    await this.reportStage(input, { stage: TailoringStage.REWRITING });
 
     const { optimizationResult, optimizationTime } = await this.withStage(
       'optimization',
@@ -366,6 +388,10 @@ export class ResumeGenerationOrchestratorService {
       () => this.runOptimization(input, jobAnalysis, resumeContent),
     );
     this.throwIfAborted(signal, 'post-optimization');
+    const bulletsChanged = countChangedBullets(
+      (resumeContent.content as TailoredContent | undefined)?.experience,
+      optimizationResult.optimizedContent?.experience,
+    );
 
     const scores = this.computeScores(
       jobAnalysis,
@@ -373,6 +399,10 @@ export class ResumeGenerationOrchestratorService {
       optimizationResult,
     );
     this.throwIfAborted(signal, 'pre-pdf');
+    await this.reportStage(input, {
+      stage: TailoringStage.BUILDING_PDF,
+      bulletsChanged,
+    });
 
     const { pdfResult, pdfGenerationTime } = await this.withStage(
       'pdf-generation',
@@ -380,6 +410,10 @@ export class ResumeGenerationOrchestratorService {
       () => this.runPdfGeneration(input, optimizationResult),
     );
     this.throwIfAborted(signal, 'post-pdf');
+    await this.reportStage(input, {
+      stage: TailoringStage.SAVING,
+      bulletsChanged,
+    });
 
     const diff = this.changesDiffComputationService.computeDiff(
       resumeContent.content as unknown as TailoredContent,
@@ -727,6 +761,8 @@ export class ResumeGenerationOrchestratorService {
       optimization_confidence:
         optimizationResult.optimizationMetrics.confidenceScore,
       pdf_s3_key: pdfS3Key,
+      // Stored at first generation so the detail never re-renders to count.
+      page_count: countPdfPages(pdfBuffer),
       job_analysis: jobAnalysis,
       candidate_content: resumeContent.content as unknown as Record<
         string,

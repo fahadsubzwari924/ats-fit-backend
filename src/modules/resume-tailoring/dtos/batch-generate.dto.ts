@@ -72,6 +72,8 @@ export interface BatchJobResult {
   optimizationConfidence?: number;
   keywordsAdded?: number;
   sectionsChanged?: number;
+  /** Rewritten bullets, from the generation's list of changes. */
+  bulletsChanged?: number;
   /**
    * Canonical MatchScoreBlock — the single source of truth FE renders from.
    * `null` when scores are unavailable (e.g. failed jobs, legacy records
