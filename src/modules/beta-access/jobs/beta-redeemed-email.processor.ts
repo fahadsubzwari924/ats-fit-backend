@@ -2,6 +2,8 @@ import { Process, Processor } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job } from 'bull';
+import { FoundingPlanService } from '../../subscription/pricing/services/founding-plan.service';
+import { foundingPriceEmailParams } from '../utils/founding-price-email-params.util';
 import { BrevoService } from '../../../shared/modules/external/services/brevo.service';
 import {
   displayNameOrUndefined,
@@ -22,6 +24,7 @@ export class BetaRedeemedEmailProcessor {
   constructor(
     private readonly brevoService: BrevoService,
     private readonly configService: ConfigService,
+    private readonly foundingPlanService: FoundingPlanService,
   ) {}
 
   @Process('beta_redeemed_email')
@@ -44,6 +47,14 @@ export class BetaRedeemedEmailProcessor {
       return;
     }
 
+    const offerPrices = await this.foundingPlanService.getFoundingOfferPrices();
+    if (!offerPrices) {
+      this.logger.error(
+        `No founding/regular price known — skipping beta redeemed email for user ${userId}`,
+      );
+      return;
+    }
+
     const frontendUrl =
       this.configService.get<string>('FRONTEND_URL') ?? 'https://tairly.com';
 
@@ -53,6 +64,7 @@ export class BetaRedeemedEmailProcessor {
         templateId,
         params: {
           name: greetingName(name),
+          ...foundingPriceEmailParams(offerPrices),
           beta_access_until: new Date(betaAccessUntil).toDateString(),
           dashboard_url: `${frontendUrl}/dashboard`,
         },

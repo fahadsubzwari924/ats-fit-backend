@@ -10,6 +10,8 @@ import {
   BetaInviteStatus,
 } from '../../../database/entities/beta-invite.entity';
 import { User, UserPlan } from '../../../database/entities/user.entity';
+import { FoundingPlanService } from '../../subscription/pricing/services/founding-plan.service';
+import { foundingPriceEmailParams } from '../utils/founding-price-email-params.util';
 import { BrevoService } from '../../../shared/modules/external/services/brevo.service';
 import {
   displayNameOrUndefined,
@@ -47,6 +49,7 @@ export class BetaExpirySweepProcessor {
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     private readonly brevoService: BrevoService,
     private readonly configService: ConfigService,
+    private readonly foundingPlanService: FoundingPlanService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -209,6 +212,14 @@ export class BetaExpirySweepProcessor {
       return;
     }
 
+    const offerPrices = await this.foundingPlanService.getFoundingOfferPrices();
+    if (!offerPrices) {
+      this.logger.error(
+        `[BetaExpiringSoonEmail] No founding/regular price known — skipping email for user ${userId}`,
+      );
+      return;
+    }
+
     const frontendUrl =
       this.configService.get<string>('FRONTEND_URL') ?? 'https://tairly.com';
 
@@ -218,6 +229,7 @@ export class BetaExpirySweepProcessor {
         templateId,
         params: {
           name: greetingName(name),
+          ...foundingPriceEmailParams(offerPrices),
           days_remaining: daysRemaining,
           beta_access_until: new Date(betaAccessUntil).toDateString(),
           checkout_url: `${frontendUrl}/billing`,
@@ -260,6 +272,14 @@ export class BetaExpirySweepProcessor {
       return;
     }
 
+    const offerPrices = await this.foundingPlanService.getFoundingOfferPrices();
+    if (!offerPrices) {
+      this.logger.error(
+        `[BetaEndedOfferEmail] No founding/regular price known — skipping email for user ${userId}`,
+      );
+      return;
+    }
+
     const frontendUrl =
       this.configService.get<string>('FRONTEND_URL') ?? 'https://tairly.com';
 
@@ -269,6 +289,7 @@ export class BetaExpirySweepProcessor {
         templateId,
         params: {
           name: greetingName(name),
+          ...foundingPriceEmailParams(offerPrices),
           checkout_url: `${frontendUrl}/billing`,
         },
       });
@@ -309,6 +330,14 @@ export class BetaExpirySweepProcessor {
       return;
     }
 
+    const offerPrices = await this.foundingPlanService.getFoundingOfferPrices();
+    if (!offerPrices) {
+      this.logger.error(
+        `[BetaPostExpiryFollowupEmail] No founding/regular price known — skipping email for user ${userId}`,
+      );
+      return;
+    }
+
     const frontendUrl =
       this.configService.get<string>('FRONTEND_URL') ?? 'https://tairly.com';
 
@@ -318,6 +347,7 @@ export class BetaExpirySweepProcessor {
         templateId,
         params: {
           name: greetingName(name),
+          ...foundingPriceEmailParams(offerPrices),
           checkout_url: `${frontendUrl}/billing`,
         },
       });
