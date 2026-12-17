@@ -1045,7 +1045,7 @@ export class SubscriptionService {
     }
   }
 
-  /** S6: the amount the payload says was charged, when it has one. */
+  /** S6: the pre-tax amount the payload says was charged, when it has one. */
   private chargedAmount(
     event: NormalizedWebhookEvent,
   ): Pick<IUpdateSubscriptionData, 'amount' | 'currency'> {

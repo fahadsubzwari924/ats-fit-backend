@@ -32,14 +32,16 @@ function parse(eventType: string, object: Record<string, unknown>) {
 }
 
 describe('CreemWebhookParser (snake_case bodies)', () => {
-  it('subscription.paid: transaction id, period dates, event time and the amount paid', () => {
+  it('subscription.paid: transaction id, period dates, event time and the pre-tax amount charged', () => {
+    // Founding discount: list 1200, paid 1162 incl. 202 tax -> 960 pre-tax.
     const event = parse('subscription.paid', {
       ...subscriptionObject,
       last_transaction_id: 'tran_paid',
       last_transaction: {
         id: 'tran_paid',
-        amount: 960,
+        amount: 1200,
         amount_paid: 1162,
+        tax_amount: 202,
         currency: 'USD',
       },
     });
@@ -49,9 +51,24 @@ describe('CreemWebhookParser (snake_case bodies)', () => {
     expect(event.periodStart?.toISOString()).toBe('2026-12-12T11:58:38.000Z');
     expect(event.periodEnd?.toISOString()).toBe('2027-01-12T11:58:38.000Z');
     expect(event.occurredAt?.getTime()).toBe(1797076718000);
-    expect(event.amountCents).toBe(1162);
+    expect(event.amountCents).toBe(960);
     expect(event.currency).toBe('USD');
     expect(event.metadata).toEqual({ user_id: 'user-1', plan_id: 'plan-1' });
+  });
+
+  it('checkout.completed: order.amount_paid - order.tax_amount', () => {
+    const event = parse('checkout.completed', {
+      id: 'ch_1',
+      order: {
+        amount: 1200,
+        amount_paid: 1162,
+        tax_amount: 202,
+        currency: 'USD',
+      },
+      subscription: { id: 'sub_1' },
+    });
+
+    expect(event.amountCents).toBe(960);
   });
 
   it('subscription.paid falls back to last_transaction.amount when amount_paid is absent', () => {
@@ -95,27 +112,45 @@ describe('CreemWebhookParser (snake_case bodies)', () => {
     expect(event.cancelledAt?.toISOString()).toBe('2026-12-20T10:00:00.000Z');
   });
 
-  it('refund.created: refund_amount, and metadata from the nested subscription', () => {
+  it('refund.created: pre-tax share of refund_amount, and metadata from the nested subscription', () => {
     const event = parse('refund.created', {
       id: 'ref_1',
       object: 'refund',
       status: 'succeeded',
-      refund_amount: 1162,
+      refund_amount: 1210,
       refund_currency: 'EUR',
-      transaction: { id: 'tran_paid', amount_paid: 1162 },
+      transaction: { id: 'tran_paid', amount_paid: 1210, tax_amount: 210 },
       subscription: { id: 'sub_1', metadata: { user_id: 'user-1' } },
       customer: { id: 'cust_1', email: 'payer@example.test' },
     });
 
     expect(event.type).toBe(PaymentEventType.PAYMENT_REFUNDED);
-    expect(event.amountCents).toBe(1162);
+    expect(event.amountCents).toBe(1000);
     expect(event.currency).toBe('EUR');
     expect(event.gatewayTransactionId).toBe('tran_paid');
     expect(event.gatewaySubscriptionId).toBe('sub_1');
     expect(event.metadata).toEqual({ user_id: 'user-1' });
   });
 
-  it('dispute.created: the disputed amount', () => {
+  it('a partial refund is scaled to its pre-tax share; without tax fields refund_amount is used as is', () => {
+    const transaction = { amount_paid: 1210, tax_amount: 210 };
+    expect(
+      parse('refund.created', {
+        refund_amount: 605,
+        refund_currency: 'EUR',
+        transaction,
+      }).amountCents,
+    ).toBe(500);
+    expect(
+      parse('refund.created', {
+        refund_amount: 605,
+        refund_currency: 'EUR',
+        transaction: { amount_paid: 1210 },
+      }).amountCents,
+    ).toBe(605);
+  });
+
+  it('dispute.created: the disputed amount (no tax fields: as sent)', () => {
     const event = parse('dispute.created', {
       id: 'disp_1',
       object: 'dispute',

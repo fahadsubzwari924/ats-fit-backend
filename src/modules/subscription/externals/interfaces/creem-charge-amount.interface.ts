@@ -6,10 +6,7 @@ export interface CreemChargeAmount {
   currency: Currency;
 }
 
-/** Where a Creem event carries its amount: the object path and its keys. */
-export interface CreemAmountLocation {
-  /** Snake_case path of nested objects under `object` (empty = `object`). */
-  path: readonly string[];
-  amountKeys: readonly string[];
-  currencyKey: string;
-}
+/** Reads one event's pre-tax amount and currency from its `object`. */
+export type CreemChargeAmountReader = (
+  object: Record<string, unknown>,
+) => { amountCents: unknown; currency: unknown } | undefined;

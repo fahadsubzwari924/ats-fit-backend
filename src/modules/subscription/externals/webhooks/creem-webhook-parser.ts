@@ -4,8 +4,8 @@ import { PaymentEventType } from '../../enums/payment-event-type.enum';
 import { CreemEventType } from '../enums/creem-events.enum';
 import { CREEM_STATUS_MAP } from '../models/creem-subscription.model';
 import { resolveEntityId } from '../utils/resolve-entity-id.util';
+import { extractCreemChargeAmount } from './creem-charge-amount';
 import {
-  extractCreemChargeAmount,
   extractCreemMetadata,
   parseCreemEventTime,
   readCreemField,
@@ -26,8 +26,8 @@ import {
  * every field read goes through `creem-payload-fields.ts`, which tries the
  * snake_case key first and the SDK's camelCase spelling second.
  *
- * `amountCents`/`currency` are the amount actually charged, refunded or
- * disputed, read per event by `extractCreemChargeAmount` (S6). Events that
+ * `amountCents`/`currency` are the pre-tax amount actually charged,
+ * refunded or disputed, read per event by `extractCreemChargeAmount` (S6). Events that
  * carry no transaction amount leave both `undefined` and the caller falls
  * back to the plan price.
  *

@@ -189,7 +189,7 @@ export class PaymentHistoryService {
   }
 
   /**
-   * S6: the amount the payload says was charged (or refunded / disputed),
+   * S6: the pre-tax amount the payload says was charged (or refunded / disputed),
    * converted from cents, so founding-rate and discounted prices show as
    * paid. Events without one (`past_due`, `unpaid`, cancel/update events)
    * use the subscription's last charged amount (kept up to date from paid
