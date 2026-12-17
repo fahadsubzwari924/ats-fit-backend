@@ -21,3 +21,4 @@ export * from './enriched-resume-profile.entity';
 export * from './password-reset-token.entity';
 export * from './job-application-interview.entity';
 export * from './job-application-note.entity';
+export * from './job-application-event.entity';

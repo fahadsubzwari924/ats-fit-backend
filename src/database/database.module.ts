@@ -25,6 +25,7 @@ import {
   ResumeReplacementAudit,
   JobApplicationInterview,
   JobApplicationNote,
+  JobApplicationEvent,
 } from './entities';
 
 @Module({
@@ -69,6 +70,7 @@ import {
             ResumeReplacementAudit,
             JobApplicationInterview,
             JobApplicationNote,
+            JobApplicationEvent,
           ],
           synchronize: false,
           logging: process.env.NODE_ENV !== 'production',

@@ -6,6 +6,10 @@ import { JobApplicationStatusController } from './controllers/job-application-st
 import { JobApplicationNoteController } from './controllers/job-application-note.controller';
 import { JobApplicationNoteService } from './services/job-application-note.service';
 import { JobApplicationNote } from '../../database/entities/job-application-note.entity';
+import { JobApplicationEvent } from '../../database/entities/job-application-event.entity';
+import { JobApplicationTimelineController } from './controllers/job-application-timeline.controller';
+import { JobApplicationTimelineService } from './services/job-application-timeline.service';
+import { JobApplicationEventService } from './services/job-application-event.service';
 import { JobApplicationService } from './job-application.service';
 import { JobApplicationInterviewService } from './services/job-application-interview.service';
 import { JobTailoringLinkService } from './services/job-tailoring-link.service';
@@ -25,6 +29,7 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
       JobApplication,
       JobApplicationInterview,
       JobApplicationNote,
+      JobApplicationEvent,
       ResumeGeneration,
       User,
     ]),
@@ -35,6 +40,7 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
     JobApplicationInterviewController,
     JobApplicationStatusController,
     JobApplicationNoteController,
+    JobApplicationTimelineController,
   ],
   providers: [
     JobApplicationService,
@@ -44,6 +50,8 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
     JobApplicationArchiveService,
     JobApplicationResponseService,
     JobApplicationNoteService,
+    JobApplicationTimelineService,
+    JobApplicationEventService,
     FieldSelectionService,
   ],
   exports: [

@@ -13,3 +13,11 @@ export const NOTE_NOT_FOUND_MESSAGE = 'Note not found';
 /** Default interview reminder: the day before, at this hour (UTC). */
 export const INTERVIEW_REMINDER_HOUR_UTC = 9;
 export const INTERVIEW_REMINDER_DAYS_BEFORE = 1;
+
+/** "Add an update" (T5, Q14); the table has the same limits. */
+export const EVENT_TITLE_MAX_LENGTH = 200;
+export const EVENT_NOTE_MAX_LENGTH = 5000;
+export const EVENT_NOT_FOUND_MESSAGE = 'Update not found';
+
+/** Characters of a note shown as a timeline event's detail. */
+export const TIMELINE_NOTE_PREVIEW_LENGTH = 280;
