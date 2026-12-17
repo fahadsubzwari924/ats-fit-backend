@@ -63,6 +63,17 @@ export const validationSchema = Joi.object({
   OPENAI_API_KEY: Joi.string().required(),
   OPENAI_MODEL: Joi.string().default('gpt-4-turbo'),
 
+  // AI models (optional): defaults live in src/shared/constants/ai-models.constants.ts.
+  // Set one in Railway to switch models without a code change.
+  CLAUDE_MODEL: Joi.string().optional().allow(''),
+  CLAUDE_ENRICHMENT_MODEL: Joi.string().optional().allow(''),
+  JOB_RELEVANCE_MODEL: Joi.string().optional().allow(''),
+  OPENAI_RESUME_EXTRACTION_MODEL: Joi.string().optional().allow(''),
+  OPENAI_JD_ANALYSIS_MODEL: Joi.string().optional().allow(''),
+  OPENAI_PROFILE_QUESTIONS_MODEL: Joi.string().optional().allow(''),
+  OPENAI_OPTIMIZER_FALLBACK_MODEL: Joi.string().optional().allow(''),
+  OPENAI_EMBEDDING_MODEL: Joi.string().optional().allow(''),
+
   // Creem configuration (optional for now)
   CREEM_API_KEY: Joi.string().optional().allow(''),
   CREEM_WEBHOOK_SECRET: Joi.string().optional().allow(''),

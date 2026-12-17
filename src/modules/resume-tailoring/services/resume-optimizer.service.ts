@@ -1,3 +1,4 @@
+import { aiModel as configuredAiModel } from '../../../shared/constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClaudeService } from '../../../shared/modules/external/services/claude.service';
@@ -29,7 +30,6 @@ import {
   MAX_TOKENS_OPTIMIZATION,
   MAX_TOKENS_OPTIMIZATION_WITH_THINKING,
   EXTENDED_THINKING_BUDGET_TOKENS,
-  MODEL_OPTIMIZER_FALLBACK,
   TEMP_OPTIMIZER,
 } from '../../../shared/constants/resume-tailoring.constants';
 import { AB_EXPERIMENT_KEYS } from '../constants/ab-experiments.constants';
@@ -271,7 +271,7 @@ export class ResumeOptimizerService {
             );
 
             result = openAIResult;
-            aiModel = MODEL_OPTIMIZER_FALLBACK;
+            aiModel = configuredAiModel('OPENAI_OPTIMIZER_FALLBACK_MODEL');
             outcomeLabel = 'openai-fallback';
           } catch (fallbackError) {
             // If OpenAI fallback ALSO fails validation, propagate the ORIGINAL
@@ -396,7 +396,7 @@ export class ResumeOptimizerService {
           verifiedFacts,
           variant,
         );
-        aiModel = MODEL_OPTIMIZER_FALLBACK;
+        aiModel = configuredAiModel('OPENAI_OPTIMIZER_FALLBACK_MODEL');
         this.logger.log(
           `Successfully used OpenAI fallback for resume optimization (attempt=${attempt})`,
         );
@@ -927,7 +927,7 @@ export class ResumeOptimizerService {
     );
 
     const response = await this.openAIService.chatCompletion({
-      model: MODEL_OPTIMIZER_FALLBACK,
+      model: configuredAiModel('OPENAI_OPTIMIZER_FALLBACK_MODEL'),
       messages: [{ role: 'user', content: optimizationPrompt }],
       response_format: {
         type: 'json_schema',

@@ -103,14 +103,7 @@ export const EXTENDED_THINKING_BUDGET_TOKENS = 4000;
 export const MAX_TOKENS_OPTIMIZATION_WITH_THINKING =
   MAX_TOKENS_OPTIMIZATION + EXTENDED_THINKING_BUDGET_TOKENS; // 16 000
 
-// ---------------------------------------------------------------------------
-// AI Models
-// ---------------------------------------------------------------------------
-export const MODEL_RESUME_EXTRACTION = 'gpt-4o';
-export const MODEL_JD_ANALYSIS = 'gpt-4o-mini';
-export const MODEL_OPTIMIZER_FALLBACK = 'gpt-4o-2024-11-20';
-export const MODEL_PROFILE_QUESTIONS = 'gpt-4o-mini';
-export const MODEL_PROFILE_ENRICHMENT = 'claude-haiku-4-5-20251001';
+// AI models live in ./ai-models.constants (each can be set from the environment).
 
 // ---------------------------------------------------------------------------
 // AI Temperatures (named per prompt / call-site)
