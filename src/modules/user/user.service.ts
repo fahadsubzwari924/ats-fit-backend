@@ -16,6 +16,7 @@ import { BetaEntitlementService } from '../beta-access/services/beta-entitlement
 import { matchesEmailIgnoringCase } from '../../shared/utils/email-normalize.util';
 import { AccountPlanSummaryService } from './services/account-plan-summary.service';
 import { toUploadedResumeSummary } from './mappers/uploaded-resume.mapper';
+import { OnboardingStep } from '../../shared/enums/onboarding-step.enum';
 
 export interface IUserContext {
   userId?: string;
@@ -100,13 +101,25 @@ export class UserService {
   }
 
   /**
-   * Mark the user's onboarding as completed.
+   * Mark the user's onboarding as completed (legacy `PATCH
+   * /users/onboarding/complete`): the step moves to `done`, and the completion
+   * time is set only if it wasn't already.
    * Returns the same beta-resolved DTO shape as `/users/me` so the frontend
    * state stays consistent — premium feature usage and `isPremium` reflect
    * an active beta entitlement rather than the raw `user.plan` column.
    */
   async markOnboardingComplete(userId: string): Promise<UserMeResponseDto> {
-    await this.userRepository.update(userId, { onboarding_completed: true });
+    await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        onboarding_completed: true,
+        onboarding_step: OnboardingStep.DONE,
+        onboarding_completed_at: () =>
+          'COALESCE("onboarding_completed_at", now())',
+      })
+      .where('id = :userId', { userId })
+      .execute();
     return this.getCurrentUser(userId);
   }
 
@@ -181,6 +194,9 @@ export class UserService {
       user_type: user.user_type,
       is_active: user.is_active,
       onboarding_completed: user.onboarding_completed,
+      onboardingStep: user.onboarding_step,
+      termsAcceptedAt: user.terms_accepted_at,
+      termsVersion: user.terms_version,
       created_at: user.created_at,
       updated_at: user.updated_at,
       featureUsage,

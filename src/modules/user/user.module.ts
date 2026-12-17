@@ -29,6 +29,8 @@ import { RestoreArchivedResumeService } from './services/restore-archived-resume
 import { ResumeUploadService } from './services/resume-upload.service';
 import { AccountPlanSummaryService } from './services/account-plan-summary.service';
 import { ArchivePurgeService } from '../../shared/services/archive-purge.service';
+import { OnboardingController } from './controllers/onboarding.controller';
+import { OnboardingProgressService } from './services/onboarding-progress.service';
 
 @Module({
   imports: [
@@ -48,7 +50,12 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     BetaAccessModule,
     ExternalModule,
   ],
-  controllers: [UserController, PastResumesController, ActiveResumeController],
+  controllers: [
+    UserController,
+    PastResumesController,
+    ActiveResumeController,
+    OnboardingController,
+  ],
   providers: [
     UserService,
     AccountPlanSummaryService,
@@ -63,6 +70,7 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     PastResumeRepository,
     ResumeDownloadService,
     ResumeFileRepository,
+    OnboardingProgressService,
   ],
   exports: [UserService],
 })

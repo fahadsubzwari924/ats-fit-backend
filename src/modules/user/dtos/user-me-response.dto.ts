@@ -4,16 +4,25 @@ import { PlanSource } from '../../../shared/enums/plan-source.enum';
 import { SignInMethod } from '../enums/sign-in-method.enum';
 import { FeatureCredit } from '../interfaces/account-plan.interface';
 import { UploadedResumeSummary } from '../interfaces/uploaded-resume.interface';
+import { OnboardingStep } from '../../../shared/enums/onboarding-step.enum';
 
 export class UserMeResponseDto {
   id: string;
-  full_name: string;
+  /** Null when the user signed up without a name and none was set since. */
+  full_name: string | null;
   email: string;
   plan: UserPlan;
   isPremium: boolean;
   user_type: UserType;
   is_active: boolean;
+  /** True once the user confirmed their resume ("Looks right"). */
   onboarding_completed: boolean;
+  /** The onboarding screen to resume at; `done` when onboarding is finished. */
+  onboardingStep: OnboardingStep;
+  /** When the account accepted the terms; null for accounts made before this was recorded. */
+  termsAcceptedAt: Date | null;
+  /** The terms version accepted at signup; null for older accounts. */
+  termsVersion: string | null;
   created_at: Date;
   updated_at: Date;
   featureUsage: IFeatureUsage[];
