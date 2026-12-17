@@ -17,6 +17,8 @@ import { PaymentHistory } from '../../database/entities/payment-history.entity';
 import { PAYMENT_GATEWAY_TOKEN } from './externals/interfaces/payment-gateway.interface';
 import { PaymentHistoryService } from './services/payment-history.service';
 import { PaymentListService } from './services/payment-list.service';
+import { CustomerPortalController } from './controllers/customer-portal.controller';
+import { CustomerPortalService } from './services/customer-portal.service';
 
 @Module({
   imports: [
@@ -28,7 +30,11 @@ import { PaymentListService } from './services/payment-list.service';
     ]),
     UserModule, // Import UserModule to access UserService
   ],
-  controllers: [SubscriptionController, SubscriptionOverviewController],
+  controllers: [
+    SubscriptionController,
+    SubscriptionOverviewController,
+    CustomerPortalController,
+  ],
   providers: [
     // Core Services
     SubscriptionService,
@@ -39,6 +45,7 @@ import { PaymentListService } from './services/payment-list.service';
     PaymentService,
     PaymentHistoryService,
     PaymentListService,
+    CustomerPortalService,
     PaymentGatewayFactory,
 
     // Payment Gateway Implementations
