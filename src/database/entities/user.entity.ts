@@ -10,6 +10,7 @@ import { ResumeGeneration } from './resume-generations.entity';
 import { Resume } from './resume.entity';
 import { UserSubscription } from './user-subscription.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
+import { OnboardingStep } from '../../shared/enums/onboarding-step.enum';
 
 export enum UserPlan {
   FREEMIUM = 'freemium',
@@ -30,8 +31,9 @@ export class User {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
-  full_name: string;
+  /** Optional at signup; Google sign-in fills it from the Google profile. */
+  @Column({ type: 'varchar', nullable: true })
+  full_name: string | null;
 
   @Column({ unique: true })
   email: string;
@@ -72,8 +74,28 @@ export class User {
   @Column({ default: true })
   is_active: boolean;
 
+  /** True once the user confirms their resume ("Looks right"). */
   @Column({ default: false })
   onboarding_completed: boolean;
+
+  @Column({
+    type: 'enum',
+    enum: OnboardingStep,
+    enumName: 'users_onboarding_step_enum',
+    default: OnboardingStep.UPLOAD,
+  })
+  onboarding_step: OnboardingStep;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  onboarding_completed_at: Date | null;
+
+  /** When the account accepted the terms (at signup); NULL for older accounts. */
+  @Column({ type: 'timestamptz', nullable: true })
+  terms_accepted_at: Date | null;
+
+  /** `TERMS_VERSION` accepted at signup; NULL for older accounts. */
+  @Column({ type: 'varchar', nullable: true })
+  terms_version: string | null;
 
   @Column({ default: false })
   is_beta_user: boolean;

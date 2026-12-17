@@ -18,6 +18,7 @@ import { UserService } from '../user/user.service';
 import { UserMeResponseDto } from '../user/dtos/user-me-response.dto';
 import { SignInMethod } from '../user/enums/sign-in-method.enum';
 import { PlanSource } from '../../shared/enums/plan-source.enum';
+import { OnboardingStep } from '../../shared/enums/onboarding-step.enum';
 
 const mockUserRepository = () => ({
   findOne: jest.fn(),
@@ -83,6 +84,9 @@ const buildMeResponse = (
   user_type: UserType.REGISTERED,
   is_active: true,
   onboarding_completed: false,
+  onboardingStep: OnboardingStep.UPLOAD,
+  termsAcceptedAt: null,
+  termsVersion: null,
   created_at: new Date(),
   updated_at: new Date(),
   featureUsage: [],

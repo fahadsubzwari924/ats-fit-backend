@@ -42,6 +42,7 @@ import {
   isOlderThanLastAppliedEvent,
   withAppliedEvent,
 } from '../utils/subscription-webhook-guards.util';
+import { displayNameOrUndefined } from '../../../shared/utils/greeting-name.util';
 
 /** Fallback subscription length when a normalized event omits `periodEnd`
  * (should not happen on a real creation event, but guards against ever
@@ -408,7 +409,8 @@ export class SubscriptionService {
           templateData: {
             // Creem's past_due payload carries no transaction amount.
             amount: plan?.price,
-            userName: user.full_name,
+            // Blank names fall back to the template's own greeting ("Valued Customer").
+            userName: displayNameOrUndefined(user.full_name),
             planName: plan?.plan_name,
             attemptDate: new Date().toISOString(),
           },

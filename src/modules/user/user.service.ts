@@ -100,17 +100,6 @@ export class UserService {
   }
 
   /**
-   * Mark the user's onboarding as completed.
-   * Returns the same beta-resolved DTO shape as `/users/me` so the frontend
-   * state stays consistent — premium feature usage and `isPremium` reflect
-   * an active beta entitlement rather than the raw `user.plan` column.
-   */
-  async markOnboardingComplete(userId: string): Promise<UserMeResponseDto> {
-    await this.userRepository.update(userId, { onboarding_completed: true });
-    return this.getCurrentUser(userId);
-  }
-
-  /**
    * Get feature usage for a user by user ID.
    * Delegates to `getFeatureUsageForUser` which resolves the correct billing
    * period (subscription-based for premium, calendar-month for freemium).
@@ -181,6 +170,9 @@ export class UserService {
       user_type: user.user_type,
       is_active: user.is_active,
       onboarding_completed: user.onboarding_completed,
+      onboardingStep: user.onboarding_step,
+      termsAcceptedAt: user.terms_accepted_at,
+      termsVersion: user.terms_version,
       created_at: user.created_at,
       updated_at: user.updated_at,
       featureUsage,

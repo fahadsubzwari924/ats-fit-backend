@@ -28,6 +28,15 @@ export class ResumeFileRepository {
       .getOne();
   }
 
+  /** Whether the user has an active (current) resume file. */
+  hasActiveFile(userId: string): Promise<boolean> {
+    return this.resumeRepo
+      .createQueryBuilder('resume')
+      .where('resume.user_id = :userId', { userId })
+      .andWhere('resume.isActive = :isActive', { isActive: true })
+      .getExists();
+  }
+
   /** An archived extract of the user not yet past retention (id and file link only). */
   findArchivedExtract(
     userId: string,

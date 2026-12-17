@@ -7,6 +7,7 @@ import { UserSubscription } from '../../../database/entities/user-subscription.e
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { BetaEntitlementService } from '../../beta-access/services/beta-entitlement.service';
 import { AccountPlanSummaryService } from '../services/account-plan-summary.service';
+import { OnboardingStep } from '../../../shared/enums/onboarding-step.enum';
 
 const mockUserRepository = () => ({
   findOne: jest.fn(),
@@ -170,6 +171,9 @@ describe('UserService', () => {
           'user_type',
           'is_active',
           'onboarding_completed',
+          'onboardingStep',
+          'termsAcceptedAt',
+          'termsVersion',
           'created_at',
           'updated_at',
           'featureUsage',
@@ -225,6 +229,32 @@ describe('UserService', () => {
         },
       ]);
       expect(JSON.stringify(me)).not.toContain('amazonaws');
+    });
+  });
+
+  describe('getCurrentUser – optional name and onboarding fields', () => {
+    it('returns a null name as null and exposes step and terms', async () => {
+      const termsAcceptedAt = new Date('2026-12-17T10:00:00Z');
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-2',
+        full_name: null,
+        email: 'n@x.com',
+        plan: UserPlan.FREEMIUM,
+        onboarding_completed: false,
+        onboarding_step: OnboardingStep.REVIEW,
+        terms_accepted_at: termsAcceptedAt,
+        terms_version: '2026-12-17',
+        uploadedResumes: [],
+      });
+      rateLimitService.getFormattedFeatureUsage.mockResolvedValue([]);
+      accountPlanSummaryService.summarize.mockResolvedValue({});
+
+      const me = await service.getCurrentUser('user-2');
+
+      expect(me.full_name).toBeNull();
+      expect(me.onboardingStep).toBe(OnboardingStep.REVIEW);
+      expect(me.termsAcceptedAt).toBe(termsAcceptedAt);
+      expect(me.termsVersion).toBe('2026-12-17');
     });
   });
 });

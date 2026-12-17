@@ -3,7 +3,6 @@ import {
   ConflictException,
   Controller,
   Post,
-  Patch,
   Get,
   Headers,
   UseGuards,
@@ -39,7 +38,6 @@ import {
   ResumeProfileStatusResponse,
 } from '../resume-tailoring/interfaces/resume-profile-enrichment.interface';
 import { ExtractedResumeContent } from '../../database/entities/extracted-resume-content.entity';
-import { UserMeResponseDto } from './dtos/user-me-response.dto';
 import { IFeatureUsage } from '../../shared/interfaces';
 import {
   BadRequestException,
@@ -216,32 +214,6 @@ export class UserController {
     this.logger.log(`Fetching feature usage for user: ${userId}`);
 
     return this.userService.getUserFeatureUsage(userId);
-  }
-
-  @Patch('onboarding/complete')
-  @ApiOperation({
-    summary: 'Mark onboarding as completed for the current user',
-    description:
-      'Sets onboarding_completed = true on the user record. Called once at the end of the onboarding flow (either after upload or on skip).',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Onboarding marked as completed. Returns updated user.',
-  })
-  async completeOnboarding(
-    @Req() request: RequestWithUserContext,
-  ): Promise<UserMeResponseDto> {
-    const userId = request?.userContext?.userId;
-
-    if (!userId) {
-      throw new BadRequestException(
-        'User authentication required',
-        ERROR_CODES.AUTHENTICATION_REQUIRED,
-      );
-    }
-
-    this.logger.log(`Marking onboarding complete for user: ${userId}`);
-    return this.userService.markOnboardingComplete(userId);
   }
 
   @Post('upload-resume')
