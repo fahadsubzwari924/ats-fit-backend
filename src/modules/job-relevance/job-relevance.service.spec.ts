@@ -77,7 +77,22 @@ function buildRateLimitService(usageByUser: Record<string, number>) {
       return row;
     }),
   };
-  return new RateLimitService(usageRepo as never, configRepo as never);
+  // recordUsage reads and writes inside a locked transaction.
+  const manager = {
+    query: jest.fn(async () => undefined),
+    getRepository: () => usageRepo,
+  };
+  const usageRepoWithManager = {
+    ...usageRepo,
+    manager: {
+      transaction: (work: (m: typeof manager) => Promise<unknown>) =>
+        work(manager),
+    },
+  };
+  return new RateLimitService(
+    usageRepoWithManager as never,
+    configRepo as never,
+  );
 }
 
 function buildLlmResult(strength: string): JobRelevanceResult {
