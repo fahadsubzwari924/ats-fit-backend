@@ -6,26 +6,22 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { Repository } from 'typeorm';
 import { User } from '../../database/entities/user.entity';
+import { isSsePath } from '../../shared/constants/sse-paths.constants';
 import { JwtPayload } from '../../shared/interfaces/jwt-payload.interface';
 import { UnauthorizedException } from '../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 
 /**
- * Paths allowed to authenticate via `?access_token=` query parameter.
+ * Reads `?access_token=` on SSE routes only (`SSE_PATHS`).
  *
  * URL-based tokens leak into access logs, `Referer` headers, browser history,
  * and APM tools, so they are restricted to Server-Sent Events (SSE) endpoints
  * where the EventSource browser API cannot send custom Authorization headers.
  * All other endpoints must use the `Authorization: Bearer` header.
  */
-const ssePaths = [
-  /\/batch\/v2\/[^/]+\/events$/,
-  /\/resume-tailoring\/runs\/events$/,
-];
-
 const ssePathExtractor = (req: Request): string | null => {
   if (!req?.url) return null;
-  const matchesSse = ssePaths.some((re) => re.test(req.url.split('?')[0]));
+  const matchesSse = isSsePath(req.url);
   if (!matchesSse) return null;
   const token = (req.query as { access_token?: string } | undefined)
     ?.access_token;
