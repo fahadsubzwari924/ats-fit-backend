@@ -11,7 +11,7 @@ last_reviewed: 2026-04-28
 
 ## Business intent
 
-Before Tailry publicly launches, invite a hand-selected cohort of beta testers to evaluate the product under real conditions. Each invitee receives a time-limited code that unlocks **30 days of Pro access** after redemption. When access expires, the user is downgraded automatically and offered the **Founding Rate ($7.20/mo)** as a post-beta conversion path — identical pricing to Founding slot holders but without consuming a numbered slot.
+Before Tailry publicly launches, invite a hand-selected cohort of beta testers to evaluate the product under real conditions. Each invitee receives a time-limited code that unlocks **30 days of Pro access** after redemption. When access expires, the user is downgraded automatically and offered the **Founding Rate ($8/mo, its own Creem product; see [10-founding-rate-lock-offer.md](./10-founding-rate-lock-offer.md))** as a post-beta conversion path — identical pricing to Founding slot holders but without consuming a numbered slot.
 
 The goals are: (1) capture structured product feedback from motivated early users, (2) stress-test the billing and tailoring pipeline at low volume before public launch, and (3) seed a group of future paying customers with a meaningful discount anchor.
 
@@ -33,7 +33,7 @@ The goals are: (1) capture structured product feedback from motivated early user
 - [ ] **AC-BETA-04:** `POST /beta/redeem` enforces **strict email match**: the `email` on the `BetaInvite` row must equal the authenticated user's account email (case-insensitive). Mismatches return `BETA_EMAIL_MISMATCH (403)`.
 - [ ] **AC-BETA-05:** Redeem is transactional: the service acquires a row-level lock (`SELECT FOR UPDATE`) on the invite row, validates status and expiry, updates `BetaInvite` (status → `redeemed`, `redeemed_at`, `redeemed_by_user_id`, `pro_access_until = redeemed_at + access_days`), and updates the `User` row (`is_beta_user = true`, `beta_access_until = pro_access_until`, `founding_rate_locked = true`) atomically. No partial state is persisted on failure.
 - [ ] **AC-BETA-06:** A code that has already been redeemed returns `BETA_CODE_ALREADY_REDEEMED (409)`. A revoked code returns `BETA_CODE_REVOKED (409)`. Neither leaks information about the invitee email.
-- [ ] **AC-BETA-07:** `GET /beta/status` returns `is_beta_user`, `has_pending_redemption` (invite exists but not yet redeemed), `beta_access_until`, `days_remaining` (null if not active), `founding_rate_locked`, and — when `beta_access_until` is in the past and the user has not yet upgraded — a `post_expiry_offer` block with `{ monthly_price_usd: 7.20, discount_pct: 40 }`.
+- [ ] **AC-BETA-07:** `GET /beta/status` returns `is_beta_user`, `has_pending_redemption` (invite exists but not yet redeemed), `beta_access_until`, `days_remaining` (null if not active), `founding_rate_locked`, and — when `beta_access_until` is in the past and the user has not yet upgraded — a `post_expiry_offer` block priced from Creem: `{ eligible, price_monthly, price_monthly_cents, currency, display_price, regular_display_price, discount_pct }` (`monthly_price_usd` kept as a deprecated alias). Amount fields are `null` when no price is known.
 - [ ] **AC-BETA-08:** On new user registration, the auth pipeline checks `beta_invites` for a matching email. If a `pending` invite exists, `User.is_beta_user` is set to `true` at account creation time (signup auto-flip). The invite status remains `pending` until the user explicitly redeems their code.
 - [ ] **AC-BETA-09:** `POST /admin/beta/revoke/:id` marks the invite `revoked`, records `revoked_at` and `revoked_reason`. When `revoke_active_access = true` it also clears `User.beta_access_until` (Pro entitlement removed immediately). `founding_rate_locked` is **not** cleared by revocation; that requires a separate admin audit action per [10-founding-rate-lock-offer.md](./10-founding-rate-lock-offer.md).
 - [ ] **AC-BETA-10:** The daily cron `beta-expiry-sweep` (02:00 UTC) sends a T-3 reminder email to users whose `beta_access_until` falls within the next 3 days and who have not yet received one, downgrades users whose `beta_access_until < now` by nulling `User.beta_access_until` (Pro entitlement removed), and enqueues a `beta_ended_offer` email to each newly-downgraded user.
@@ -76,7 +76,7 @@ The goals are: (1) capture structured product feedback from motivated early user
 |---|---|---|---|
 | `is_beta_user` | `boolean` | `false` | Sticky cohort flag; stays `true` post-expiry |
 | `beta_access_until` | `timestamptz \| null` | `null` | Live Pro entitlement window; nulled on downgrade |
-| `founding_rate_locked` | `boolean` | `false` | Set `true` on redeem; survives downgrade; drives $7.20/mo checkout override |
+| `founding_rate_locked` | `boolean` | `false` | Set `true` on redeem; survives downgrade; drives the founding-product checkout ($8/mo) |
 
 > `founding_rate_locked` is shared with the Founding Rate Lock path (spec 10). Beta users receive the same checkout pricing override via this flag. `founding_slot_number` remains `null` for beta accounts — they are not Founding slot holders.
 
@@ -212,7 +212,16 @@ When `beta_access_until` is in the past and no active paid subscription:
   "beta_access_until": "2026-04-20T10:00:00Z",
   "days_remaining": null,
   "founding_rate_locked": true,
-  "post_expiry_offer": { "monthly_price_usd": 7.20, "discount_pct": 40 }
+  "post_expiry_offer": {
+    "eligible": true,
+    "price_monthly": 8,
+    "monthly_price_usd": 8,
+    "price_monthly_cents": 800,
+    "currency": "USD",
+    "display_price": "$8",
+    "regular_display_price": "$12",
+    "discount_pct": 33
+  }
 }
 ```
 
@@ -363,9 +372,11 @@ All emails are dispatched via Bull-backed queue jobs. Failed sends retry with ex
 | `beta_invite` | Admin issues invite | Invitee email | Code, expiry date, redemption instructions, product preview |
 | `beta_redeemed_welcome` | Successful redeem | Redeemed user | Welcome message, Pro access end date, getting-started checklist |
 | `beta_day_3_checkin` | T+3 after redeem | Redeemed user | Feedback prompt, highlight 2–3 key features, support link |
-| `beta_expiring_soon` | T-3 before `beta_access_until` | Active beta user | Access expiry reminder, Founding Rate offer preview ($7.20/mo) |
-| `beta_ended_offer` | Downgrade cron run | Newly downgraded user | Access ended notice, Founding Rate upgrade CTA ($7.20/mo), 40% off framing |
+| `beta_expiring_soon` | T-3 before `beta_access_until` | Active beta user | Access expiry reminder, Founding Rate offer preview (`{{ params.founding_price }}`/mo) |
+| `beta_ended_offer` | Downgrade cron run | Newly downgraded user | Access ended notice, Founding Rate upgrade CTA (`{{ params.founding_price }}`/mo vs `{{ params.regular_price }}`/mo) |
 | `beta_post_expiry_followup` | T+7 post-downgrade, no upgrade | Downgraded non-subscriber | Final follow-up, feedback ask, Founding Rate offer reiterated |
+
+**Price params (18 Dec 2026).** `beta_redeemed_welcome`, `beta_expiring_soon`, `beta_ended_offer` and `beta_post_expiry_followup` receive `founding_price` (e.g. `"$8"`) and `regular_price` (e.g. `"$12"`) from `PricingService` (Creem, then the DB last-known value). Templates must use `{{ params.founding_price }}` / `{{ params.regular_price }}`, never a typed amount. If neither source knows a price, the email is skipped (logged as an error) rather than sent without one.
 
 ### Environment variables for email templates
 

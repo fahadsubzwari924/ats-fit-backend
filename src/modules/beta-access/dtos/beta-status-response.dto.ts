@@ -1,8 +1,21 @@
+/**
+ * Founding offer shown after beta ends. Amounts come from the payment
+ * provider; they are null when no amount is known (never a guessed number).
+ */
 export interface PostExpiryOffer {
   eligible: true;
-  monthly_price_usd: number;
-  price_monthly: number;
-  discount_pct: number;
+  /** Founding amount in major units (e.g. 8). */
+  price_monthly: number | null;
+  /** @deprecated alias of `price_monthly` */
+  monthly_price_usd: number | null;
+  price_monthly_cents: number | null;
+  currency: string | null;
+  /** e.g. "$8" */
+  display_price: string | null;
+  /** Regular Pro Monthly amount, e.g. "$12" */
+  regular_display_price: string | null;
+  /** Whole-percent saving against the regular amount. */
+  discount_pct: number | null;
 }
 
 export class BetaStatusResponseDto {

@@ -56,8 +56,8 @@ export class SubscriptionPlanValidator {
       validationErrors.push(this.VALIDATION_RULES.DESCRIPTION.message);
     }
 
-    // Validate price
-    if (!this.isValidPrice(data.price)) {
+    // Price is optional (read from the payment provider); reject only bad values
+    if (data.price !== undefined && !this.isValidPrice(data.price)) {
       validationErrors.push(this.VALIDATION_RULES.PRICE.message);
     }
 

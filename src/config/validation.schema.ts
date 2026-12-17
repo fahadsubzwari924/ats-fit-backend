@@ -77,8 +77,8 @@ export const validationSchema = Joi.object({
   // Creem configuration (optional for now)
   CREEM_API_KEY: Joi.string().optional().allow(''),
   CREEM_WEBHOOK_SECRET: Joi.string().optional().allow(''),
-  // Optional: discount/coupon code applied to Pro Monthly checkouts for founding-rate-locked users
-  CREEM_FOUNDING_DISCOUNT_CODE: Joi.string().optional().allow(''),
+  // Optional: Creem product for the founding rate (its own price, a twin of Pro Monthly)
+  CREEM_PRO_FOUNDING_PRODUCT_ID: Joi.string().optional().allow(''),
 
   // App configuration
   APP_URL: Joi.string().optional().default('http://localhost:3000'),

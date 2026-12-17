@@ -20,9 +20,13 @@ export class CreateSubscriptionPlanDto {
   @IsString()
   description: string;
 
-  @ApiProperty({ description: 'Price of the subscription plan' })
+  @ApiPropertyOptional({
+    description:
+      'Last-known price only; the payment provider is the source of truth',
+  })
+  @IsOptional()
   @IsNumber()
-  price: number;
+  price?: number;
 
   @ApiPropertyOptional({ description: 'Currency code (default: USD)' })
   @IsOptional()
@@ -113,8 +117,8 @@ export class SubscriptionPlanResponseDto {
   @ApiProperty()
   description: string;
 
-  @ApiProperty()
-  price: number;
+  @ApiProperty({ nullable: true })
+  price: number | null;
 
   @ApiProperty()
   currency: string;

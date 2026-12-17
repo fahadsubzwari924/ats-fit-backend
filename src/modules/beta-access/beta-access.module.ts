@@ -18,10 +18,12 @@ import { BetaPostExpiryEmailProcessor } from './jobs/beta-post-expiry-email.proc
 import { AdminGuard } from './guards/admin.guard';
 import { RedeemThrottleGuard } from './guards/redeem-throttle.guard';
 import { AdminInviteThrottleGuard } from './guards/admin-invite-throttle.guard';
+import { PricingModule } from '../subscription/pricing/pricing.module';
 
 @Module({
   imports: [
     ExternalModule,
+    PricingModule,
     TypeOrmModule.forFeature([BetaInvite, User]),
     BullModule.registerQueue({
       name: 'beta-access',

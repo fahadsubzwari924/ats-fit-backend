@@ -6,7 +6,8 @@ import { PlanFeature } from '../../../shared/types/plan-feature.type';
 export interface ICreateSubscriptionPlanData {
   plan_name: string;
   description: string;
-  price: number;
+  /** Last-known amount only; the payment provider is the source of truth. */
+  price?: number;
   currency?: string;
   payment_gateway_product_id: string;
   features?: PlanFeature[];

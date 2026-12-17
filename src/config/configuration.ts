@@ -70,6 +70,6 @@ export default () => ({
   creem: {
     apiKey: process.env.CREEM_API_KEY,
     webhookSecret: process.env.CREEM_WEBHOOK_SECRET,
-    foundingDiscountCode: process.env.CREEM_FOUNDING_DISCOUNT_CODE,
+    proFoundingProductId: process.env.CREEM_PRO_FOUNDING_PRODUCT_ID,
   },
 });

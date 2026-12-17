@@ -19,7 +19,7 @@ export interface CreateCheckoutRequest {
   email?: string;
   redirectUrl?: string;
   customData?: Record<string, any>;
-  /** Optional pre-filled discount/coupon code to apply at checkout (e.g. founding rate lock) */
+  /** Optional pre-filled discount/coupon code to apply at checkout */
   discountCode?: string;
 }
 

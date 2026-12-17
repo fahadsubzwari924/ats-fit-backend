@@ -8,6 +8,8 @@ import {
 import { User } from '../../../database/entities/user.entity';
 import { BetaStatusResponseDto } from '../dtos/beta-status-response.dto';
 import { normalizeEmail } from '../../../shared/utils/email-normalize.util';
+import { FoundingPlanService } from '../../subscription/pricing/services/founding-plan.service';
+import { buildPostExpiryOffer } from '../utils/post-expiry-offer.util';
 
 @Injectable()
 export class BetaStatusService {
@@ -18,6 +20,7 @@ export class BetaStatusService {
     private readonly betaInviteRepo: Repository<BetaInvite>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    private readonly foundingPlanService: FoundingPlanService,
   ) {}
 
   async getStatus(userId: string): Promise<BetaStatusResponseDto> {
@@ -60,12 +63,9 @@ export class BetaStatusService {
       user.is_beta_user && !hasActiveBetaAccess && user.founding_rate_locked;
 
     const postExpiryOffer = isExpiredBetaUser
-      ? {
-          eligible: true as const,
-          monthly_price_usd: 7.2,
-          price_monthly: 7.2,
-          discount_pct: 40,
-        }
+      ? buildPostExpiryOffer(
+          await this.foundingPlanService.getFoundingOfferPrices(),
+        )
       : null;
 
     // Derive status from computed flags

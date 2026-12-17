@@ -131,19 +131,25 @@ fall back to the weaker legacy scheme. See
 
 Creem uses a different API host per mode, not a flag:
 `https://api.creem.io` in production, `https://test-api.creem.io`
-everywhere else. `CreemService` selects the host from `NODE_ENV`.
+for test keys. `CreemService` picks the host from the key prefix
+(`creem_test_` → test host), not from `NODE_ENV`.
 
 ## Environment variables
 
 ```bash
 CREEM_API_KEY=your_api_key
 CREEM_WEBHOOK_SECRET=your_webhook_signing_secret
-CREEM_FOUNDING_DISCOUNT_CODE=your_founding_rate_discount_code   # optional
+CREEM_PRO_FOUNDING_PRODUCT_ID=prod_xxx   # optional: Creem product for the founding rate ($8/mo twin of Pro Monthly)
 ```
+
+`CREEM_FOUNDING_DISCOUNT_CODE` is no longer read; the founding rate is its
+own Creem product. Plan amounts are never configured here: `PricingService`
+(`pricing/`) reads them from Creem, caches them in Redis for an hour and keeps
+`subscription_plans.price` as a last-known fallback.
 
 ## Related docs
 
 - [`docs/specs/07-subscriptions-billing.md`](../../../docs/specs/07-subscriptions-billing.md) — intended business behavior and acceptance criteria
-- [`docs/specs/10-founding-rate-lock-offer.md`](../../../docs/specs/10-founding-rate-lock-offer.md) — founding-rate discount behavior
+- [`docs/specs/10-founding-rate-lock-offer.md`](../../../docs/specs/10-founding-rate-lock-offer.md) — founding rate (own Creem product, amounts from Creem)
 - [`docs/specs/creem-sdk-surface.md`](../../../docs/specs/creem-sdk-surface.md) — pinned Creem SDK signatures
 - [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md) — payment gateway abstraction and normalized webhook design

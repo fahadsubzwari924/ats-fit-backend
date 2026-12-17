@@ -19,6 +19,7 @@ import { PaymentHistoryService } from './services/payment-history.service';
 import { PaymentListService } from './services/payment-list.service';
 import { CustomerPortalController } from './controllers/customer-portal.controller';
 import { CustomerPortalService } from './services/customer-portal.service';
+import { PricingModule } from './pricing/pricing.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { CustomerPortalService } from './services/customer-portal.service';
       PaymentHistory,
     ]),
     UserModule, // Import UserModule to access UserService
+    PricingModule,
   ],
   controllers: [
     SubscriptionController,
