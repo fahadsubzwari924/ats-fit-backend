@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   HttpException,
   HttpStatus,
@@ -21,11 +20,15 @@ import {
 import { RESUME_REPLACEMENT } from '../../../shared/constants/resume-replacement.constants';
 import { readResumeFileFacts } from '../../resume-tailoring/utils/resume-file-facts.util';
 import { ResumeFileFacts } from '../../resume-tailoring/interfaces/resume-file-facts.interface';
+import { assertDifferentResumeFile } from '../policies/different-resume-file.policy';
 import {
   IReplaceResumeContext,
   IReplaceResumeResult,
 } from '../interfaces/replace-resume.interface';
 import { ReplaceResumeResponseDto } from '../dtos/replace-resume-response.dto';
+
+const SAME_AS_ACTIVE_MESSAGE =
+  'This is the same file as your current resume. Choose a different file.';
 
 @Injectable()
 export class ReplaceResumeService {
@@ -223,13 +226,11 @@ export class ReplaceResumeService {
       select: ['id', 'contentHash'],
       where: { user: { id: userId }, isActive: true },
     });
-    if (activeFile?.contentHash && activeFile.contentHash === contentHash) {
-      throw new BadRequestException({
-        code: ResumeReplacementErrorCode.SAME_FILE_AS_ACTIVE,
-        message:
-          'This is the same file as your current resume. Choose a different file.',
-      });
-    }
+    assertDifferentResumeFile(
+      activeFile ? [activeFile] : [],
+      contentHash,
+      SAME_AS_ACTIVE_MESSAGE,
+    );
   }
 
   private async runReplacementTransaction(

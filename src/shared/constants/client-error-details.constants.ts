@@ -16,4 +16,10 @@ export const ERROR_CODES_WITH_CLIENT_DETAILS: ReadonlySet<string> = new Set([
   ResumeReplacementErrorCode.REPLACEMENT_QUOTA_EXCEEDED,
   ResumeReplacementErrorCode.ONBOARDING_RESUME_CHANGE_LIMIT_REACHED,
   ResumeReplacementErrorCode.RESUME_READING_RETRY_LIMIT_REACHED,
+  // O6: `{ questionIds }`, the ids from the request that are not the user's.
+  ERROR_CODES.PROFILE_QUESTION_NOT_FOUND,
+  // O7 regenerate: `{ questionsStatus }` (409), `{ limit, remaining, resetsAt }` (429, 502).
+  ERROR_CODES.PROFILE_QUESTIONS_NOT_FAILED,
+  ERROR_CODES.PROFILE_QUESTIONS_REGENERATE_LIMIT_REACHED,
+  ERROR_CODES.QUESTION_GENERATION_FAILED,
 ]);
