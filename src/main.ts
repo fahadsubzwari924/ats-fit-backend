@@ -65,6 +65,7 @@ async function bootstrap() {
       'X-Bullets-Quantified-Before',
       'X-Bullets-Quantified-After',
       'X-Bullets-Quantified-Total',
+      'X-Changes-Total',
       'X-Relevance-Score',
       'X-Relevance-Verdict',
       'X-Relevance-Cache-Hit',
