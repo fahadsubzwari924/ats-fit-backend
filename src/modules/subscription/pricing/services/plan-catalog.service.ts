@@ -7,6 +7,8 @@ import { PlanPrice } from '../interfaces/plan-price.interface';
 import { formatPrice } from '../utils/price-format.util';
 import { FoundingPlanService } from './founding-plan.service';
 import { PricingService } from './pricing.service';
+import { PRICING_CONSTANTS } from '../constants/pricing.constants';
+import { BillingCycle } from '../../enums/billing-cycle.enum';
 
 /**
  * The plans people can buy, priced from the payment provider. Founding rows
@@ -29,9 +31,56 @@ export class PlanCatalogService {
       where: { is_active: true, is_founding: false },
       order: { created_at: 'ASC' },
     });
-    return Promise.all(
+    const responses = await Promise.all(
       plans.map((plan) => this.toPlanResponse(plan, isFoundingRateLocked)),
     );
+    return this.withAnnualSavings(responses);
+  }
+
+  /**
+   * Compares each yearly plan with twelve months of the monthly plan as this
+   * caller would pay it (founding users against their founding rate), so the
+   * figure always matches the prices on screen. Skipped when either amount is
+   * unknown, currencies differ, or the year is not cheaper.
+   */
+  private withAnnualSavings(
+    plans: PublicPlanResponseDto[],
+  ): PublicPlanResponseDto[] {
+    const monthly = plans.find(
+      (plan) => plan.billingCycle === BillingCycle.MONTHLY,
+    );
+    return plans.map((plan) => {
+      if (plan.billingCycle !== BillingCycle.YEARLY) return plan;
+      const savingsPercent = this.savingsPercent(monthly, plan);
+      if (savingsPercent === null) return plan;
+      return {
+        ...plan,
+        savingsPercent,
+        features: [
+          ...plan.features,
+          PRICING_CONSTANTS.ANNUAL_SAVINGS_FEATURE(savingsPercent),
+        ],
+      };
+    });
+  }
+
+  private savingsPercent(
+    monthly: PublicPlanResponseDto | undefined,
+    yearly: PublicPlanResponseDto,
+  ): number | null {
+    if (
+      !monthly?.priceCents ||
+      yearly.priceCents === null ||
+      monthly.currency !== yearly.currency
+    ) {
+      return null;
+    }
+    const twelveMonthsCents =
+      monthly.priceCents * PRICING_CONSTANTS.MONTHS_PER_YEAR;
+    const percent = Math.floor(
+      ((twelveMonthsCents - yearly.priceCents) / twelveMonthsCents) * 100,
+    );
+    return percent > 0 ? percent : null;
   }
 
   private async toPlanResponse(
@@ -59,6 +108,7 @@ export class PlanCatalogService {
           }
         : {}),
       isFoundingRate: foundingPrice !== null,
+      savingsPercent: null,
       features: plan.features ?? [],
       plan_name: plan.plan_name,
       description: plan.description,

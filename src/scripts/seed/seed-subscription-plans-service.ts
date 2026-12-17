@@ -63,7 +63,6 @@ async function seedSubscriptionPlans() {
           'Unlimited job application tracking',
           'Full generation history',
           'Priority support',
-          'Best value — save 38%',
         ],
       },
     ];

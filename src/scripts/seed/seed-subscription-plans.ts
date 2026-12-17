@@ -62,7 +62,6 @@ export async function seedSubscriptionPlans(dataSource: DataSource) {
         'Unlimited job application tracking',
         'Full generation history',
         'Priority support',
-        'Best value — save 38%',
       ],
     },
   ];
