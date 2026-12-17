@@ -5,6 +5,7 @@ import { COVER_LETTER_MESSAGES } from '../constants/cover-letter.constants';
 import { CoverLetterStatus } from '../enums/cover-letter-status.enum';
 import type {
   CoverLetterState,
+  CoverLetterWritingInput,
   WrittenCoverLetterState,
 } from '../interfaces/cover-letter-state.interface';
 import type {
@@ -67,6 +68,24 @@ export class CoverLetterViewService {
       currentContent(state),
     );
     return toReadyView(state, checks);
+  }
+
+  /**
+   * The input a letter is written from: the resume the user kept when they
+   * changed lines (J6), else the stored resume content as before.
+   */
+  async withUsersResume(
+    input: CoverLetterWritingInput,
+    generationId: string,
+    userId: string,
+  ): Promise<CoverLetterWritingInput> {
+    const usersResume = await this.checks.usersResumeContent(
+      generationId,
+      userId,
+    );
+    return usersResume
+      ? { ...input, candidateContent: { ...usersResume } }
+      : input;
   }
 
   /** The letter's state; 404 when the generation isn't the caller's. */

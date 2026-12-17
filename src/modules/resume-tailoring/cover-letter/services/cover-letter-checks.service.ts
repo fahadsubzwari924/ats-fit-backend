@@ -37,6 +37,20 @@ export class CoverLetterChecksService {
     return buildLetterChecks(letter, this.evidenceOf(source, new Date()));
   }
 
+  /**
+   * The resume the user kept (their J6 decisions applied), to write a letter
+   * from; null when the decisions leave the AI's tailoring as it is.
+   */
+  async usersResumeContent(
+    generationId: string,
+    userId: string,
+  ): Promise<TailoredContent | null> {
+    const source = await this.sources.loadOwned(generationId, userId);
+    if (!source.generation.tailored_content) return null;
+    const { effective } = this.changes.resolve(source);
+    return effective.isChangedByYou ? effective.content : null;
+  }
+
   evidenceOf(source: GenerationSource, now: Date): LetterCheckEvidence {
     const { generation } = source;
     const resolved = generation.tailored_content

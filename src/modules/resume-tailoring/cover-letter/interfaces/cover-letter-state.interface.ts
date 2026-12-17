@@ -28,6 +28,11 @@ export interface CoverLetterWritingInput {
   candidateContent: Record<string, unknown>;
   companyName: string;
   jobPosition: string;
+  /**
+   * True when the user accepted / reverted / edited lines into a resume of
+   * their own (J6): the letter is then written from that resume.
+   */
+  hasUsersResume?: boolean;
 }
 
 /** A saved edit: the new content and the version the client edited. */
