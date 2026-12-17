@@ -44,6 +44,10 @@ import {
   replaceExperienceBullet,
 } from '../utils/experience-bullets.util';
 import { rewriteKeepsToKnownNumbers } from '../utils/rewrite-number-check.util';
+import {
+  NO_READING_PROGRESS,
+  toResumeReadingProgress,
+} from '../mappers/resume-reading-progress.mapper';
 
 interface DeltaBullet {
   index: number;
@@ -434,6 +438,7 @@ export class ResumeProfileEnrichmentService {
 
     if (!latestExtracted) {
       return {
+        ...NO_READING_PROGRESS,
         hasResume: false,
         processingStatus: 'none',
         questionsTotal: 0,
@@ -467,6 +472,10 @@ export class ResumeProfileEnrichmentService {
     }
 
     return {
+      ...toResumeReadingProgress(
+        latestExtracted.id,
+        latestExtracted.queueMessage,
+      ),
       hasResume: true,
       processingStatus,
       questionsTotal,
