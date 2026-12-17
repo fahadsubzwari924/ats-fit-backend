@@ -5,6 +5,7 @@ import {
   ValidationPriorities,
 } from '../../../shared/modules/validation';
 import { ResumeValidationContext } from '../interfaces/resume-validation-context.interface';
+import { JOB_INPUT_LIMITS } from '../../../shared/constants/job-input-limits.constants';
 
 /**
  * Basic Input Validation Rule
@@ -35,8 +36,8 @@ export class BasicInputValidationRule extends BaseValidationRule<ResumeValidatio
       'Job description',
       {
         required: true,
-        minLength: 50,
-        maxLength: 15000,
+        minLength: JOB_INPUT_LIMITS.DESCRIPTION_MIN_LENGTH,
+        maxLength: JOB_INPUT_LIMITS.DESCRIPTION_MAX_LENGTH,
       },
     );
     errors.push(...jobDescErrors);
@@ -47,8 +48,8 @@ export class BasicInputValidationRule extends BaseValidationRule<ResumeValidatio
       'Job position',
       {
         required: true,
-        minLength: 2,
-        maxLength: 200,
+        minLength: JOB_INPUT_LIMITS.POSITION_MIN_LENGTH,
+        maxLength: JOB_INPUT_LIMITS.POSITION_MAX_LENGTH,
       },
     );
     errors.push(...positionErrors);
@@ -59,8 +60,8 @@ export class BasicInputValidationRule extends BaseValidationRule<ResumeValidatio
       'Company name',
       {
         required: true,
-        minLength: 2,
-        maxLength: 200,
+        minLength: JOB_INPUT_LIMITS.COMPANY_NAME_MIN_LENGTH,
+        maxLength: JOB_INPUT_LIMITS.COMPANY_NAME_MAX_LENGTH,
       },
     );
     errors.push(...companyErrors);

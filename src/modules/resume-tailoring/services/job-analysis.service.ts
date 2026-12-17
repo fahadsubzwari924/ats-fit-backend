@@ -17,6 +17,10 @@ import {
 import { get, head, isEmpty } from 'lodash';
 import { JobAnalysisJsonSchema } from '../types/job-analysis.json-schema';
 import {
+  JOB_DESCRIPTION_LIMIT_MESSAGES,
+  JOB_INPUT_LIMITS,
+} from '../../../shared/constants/job-input-limits.constants';
+import {
   ChatCompletionChoice,
   ChatCompletionResponse,
 } from '../../../shared/modules/external/interfaces/open-ai-chat.interface';
@@ -298,16 +302,18 @@ export class JobAnalysisService {
       );
     }
 
-    if (jobDescription.trim().length < 50) {
+    if (
+      jobDescription.trim().length < JOB_INPUT_LIMITS.DESCRIPTION_MIN_LENGTH
+    ) {
       throw new BadRequestException(
-        'Job description must be at least 50 characters long',
+        JOB_DESCRIPTION_LIMIT_MESSAGES.TOO_SHORT,
         ERROR_CODES.INVALID_JOB_DESCRIPTION,
       );
     }
 
-    if (jobDescription.length > 15000) {
+    if (jobDescription.length > JOB_INPUT_LIMITS.DESCRIPTION_MAX_LENGTH) {
       throw new BadRequestException(
-        'Job description cannot exceed 15,000 characters',
+        JOB_DESCRIPTION_LIMIT_MESSAGES.TOO_LONG,
         ERROR_CODES.INVALID_JOB_DESCRIPTION,
       );
     }
