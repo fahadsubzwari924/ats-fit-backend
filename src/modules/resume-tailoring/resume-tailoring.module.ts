@@ -37,6 +37,14 @@ import { ProfileQuestionSelectionService } from './services/profile-question-sel
 import { ProfileQuestionGenerationService } from './services/profile-question-generation.service';
 import { CoverLetterGenerationService } from './services/cover-letter-generation.service';
 import { CoverLetterPdfService } from './services/cover-letter-pdf.service';
+import { CoverLetterController } from './cover-letter/cover-letter.controller';
+import { CoverLetterStateRepository } from './cover-letter/repositories/cover-letter-state.repository';
+import { CoverLetterChecksService } from './cover-letter/services/cover-letter-checks.service';
+import { CoverLetterViewService } from './cover-letter/services/cover-letter-view.service';
+import { CoverLetterCreditService } from './cover-letter/services/cover-letter-credit.service';
+import { CoverLetterWritingService } from './cover-letter/services/cover-letter-writing.service';
+import { CoverLetterEditingService } from './cover-letter/services/cover-letter-editing.service';
+import { CoverLetterDownloadService } from './cover-letter/services/cover-letter-download.service';
 import { TailoredResumePdfStorageService } from './services/tailored-resume-pdf-storage.service';
 import { ProfileQuestionsController } from './controllers/profile-questions.controller';
 import { BasicInputValidationRule } from './validation/basic-input-validation.rule';
@@ -136,6 +144,14 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
     // Cover Letter Generation
     CoverLetterGenerationService,
     CoverLetterPdfService,
+    // Cover letter state, edits, checks and credits (L1–L3)
+    CoverLetterStateRepository,
+    CoverLetterChecksService,
+    CoverLetterViewService,
+    CoverLetterCreditService,
+    CoverLetterWritingService,
+    CoverLetterEditingService,
+    CoverLetterDownloadService,
     ResumeExtractionProcessor,
     ResumeReadingProgressService,
     ResumeTextReaderService,
@@ -161,7 +177,11 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
       useClass: TransformUserContextInterceptor,
     },
   ],
-  controllers: [ResumeTailoringController, ProfileQuestionsController],
+  controllers: [
+    ResumeTailoringController,
+    CoverLetterController,
+    ProfileQuestionsController,
+  ],
   exports: [
     ResumeTemplateService,
     ResumeService,

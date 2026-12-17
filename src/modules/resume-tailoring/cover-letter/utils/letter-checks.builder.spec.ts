@@ -81,7 +81,9 @@ describe('buildLetterChecks', () => {
 
   it('checks durations against years worked, not the text', () => {
     const checks = buildLetterChecks(
-      letter(['With 5 years and 6+ years of it, after 18 months, not 8 years.']),
+      letter([
+        'With 5 years and 6+ years of it, after 18 months, not 8 years.',
+      ]),
       evidence(),
     );
     expect(checks.numbersFound).toEqual([

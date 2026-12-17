@@ -1,31 +1,13 @@
-import { IsString, IsOptional, MinLength, MaxLength } from 'class-validator';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsUUID } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 
+/**
+ * POST /resume-tailoring/cover-letter. A letter is written only for one of
+ * the user's tailored resumes (L4: the standalone job-description mode was
+ * removed; the design asks to tailor first).
+ */
 export class GenerateCoverLetterDto {
-  @ApiPropertyOptional({
-    description: 'Resume generation ID for context reuse',
-  })
-  @IsOptional()
-  @IsString()
-  resumeGenerationId?: string;
-
-  @ApiPropertyOptional({ description: 'Job position title (standalone mode)' })
-  @IsOptional()
-  @IsString()
-  @MinLength(2)
-  @MaxLength(100)
-  jobPosition?: string;
-
-  @ApiPropertyOptional({ description: 'Company name (standalone mode)' })
-  @IsOptional()
-  @IsString()
-  @MinLength(2)
-  @MaxLength(100)
-  companyName?: string;
-
-  @ApiPropertyOptional({ description: 'Job description (standalone mode)' })
-  @IsOptional()
-  @IsString()
-  @MinLength(20)
-  jobDescription?: string;
+  @ApiProperty({ description: 'The tailored resume (generation) to write for' })
+  @IsUUID()
+  resumeGenerationId: string;
 }

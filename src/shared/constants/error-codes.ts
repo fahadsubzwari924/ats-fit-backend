@@ -98,6 +98,11 @@ export const ERROR_CODES = {
   // Status Undo (409): no change of yours to undo, or the 60 s passed.
   STATUS_UNDO_NOTHING_TO_UNDO: 'ERR_STATUS_UNDO_NOTHING_TO_UNDO',
   STATUS_UNDO_WINDOW_PASSED: 'ERR_STATUS_UNDO_WINDOW_PASSED',
+  // Cover letter edits (L1). VERSION_REQUIRED (400) → PATCH without a
+  // version; VERSION_CONFLICT (409) → the letter was saved since the client
+  // loaded it (details carry the current version and letter).
+  COVER_LETTER_VERSION_REQUIRED: 'ERR_COVER_LETTER_VERSION_REQUIRED',
+  COVER_LETTER_VERSION_CONFLICT: 'ERR_COVER_LETTER_VERSION_CONFLICT',
 
   // Tailoring session errors
   TAILORING_SESSION_NOT_FOUND: 'ERR_TAILORING_SESSION_NOT_FOUND',

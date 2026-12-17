@@ -6,7 +6,7 @@ const MIN_MATCH_LENGTH = 2;
 const normalize = (text: string): string => text.toLowerCase().trim();
 
 /** "Kubernetes" matches the must-have "Kubernetes (K8s)" and vice versa. */
-function sameTech(keyword: string, tech: string): boolean {
+export function sameTech(keyword: string, tech: string): boolean {
   const [a, b] = [normalize(keyword), normalize(tech)];
   if (a.length < MIN_MATCH_LENGTH || b.length < MIN_MATCH_LENGTH) {
     return a === b;
