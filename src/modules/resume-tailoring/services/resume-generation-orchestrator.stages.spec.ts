@@ -10,6 +10,11 @@ const experience = (bullets: string[]) => [
   { company: 'Acme', position: 'Dev', responsibilities: bullets },
 ];
 
+const TWO_PAGE_PDF = Buffer.from(
+  '%PDF-1.7 1 0 obj <</Type /Pages /Count 2>> 2 0 obj <</Type /Page>> 3 0 obj <</Type /Page>>',
+).toString('base64');
+const createdRows: object[] = [];
+
 function buildOrchestrator(calls: string[]) {
   const track =
     <T>(name: string, value: T) =>
@@ -44,7 +49,7 @@ function buildOrchestrator(calls: string[]) {
     } as never,
     {
       generateOptimizedResumePdf: track('pdf', {
-        pdfContent: '',
+        pdfContent: TWO_PAGE_PDF,
         filename: 'a.pdf',
         generationMetadata: { pdfSizeBytes: 1 },
       }),
@@ -70,7 +75,10 @@ function buildOrchestrator(calls: string[]) {
     } as never,
     { getProfileForUser: () => Promise.resolve(null) } as never,
     {
-      create: (row: object) => row,
+      create: (row: object) => {
+        createdRows.push(row);
+        return row;
+      },
       save: track('save', { id: 'gen-1' }),
       update: () => Promise.resolve(undefined),
     } as never,
@@ -158,5 +166,21 @@ describe('ResumeGenerationOrchestratorService named stages (J4)', () => {
       onStage: () => Promise.reject(new Error('db down')),
     });
     expect(result.kind).toBe('pdf');
+  });
+
+  it('stores the page count with the first generation', async () => {
+    createdRows.length = 0;
+    await buildOrchestrator([]).generateOptimizedResume({
+      jobDescription: 'x'.repeat(80),
+      jobPosition: 'Engineer',
+      companyName: 'Acme',
+      templateId: 'template-1',
+      userContext: {
+        userId: 'user-a',
+        userType: UserType.REGISTERED,
+        plan: 'premium',
+      },
+    });
+    expect(createdRows[0]).toMatchObject({ page_count: 2 });
   });
 });

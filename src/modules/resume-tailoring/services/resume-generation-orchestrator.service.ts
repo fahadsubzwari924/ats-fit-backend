@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JobRelevanceService } from '../../job-relevance/job-relevance.service';
 import { isLowFit } from '../../job-relevance/utils/fit-band.util';
+import { countPdfPages } from '../utils/pdf-page-count.util';
 import type { JobRelevanceProfileSource } from '../../job-relevance/interfaces/job-relevance-input.interface';
 import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
 import { ResumeProfileEnrichmentService } from './resume-profile-enrichment.service';
@@ -761,6 +762,8 @@ export class ResumeGenerationOrchestratorService {
       optimization_confidence:
         optimizationResult.optimizationMetrics.confidenceScore,
       pdf_s3_key: pdfS3Key,
+      // Stored at first generation so the detail never re-renders to count.
+      page_count: countPdfPages(pdfBuffer),
       job_analysis: jobAnalysis,
       candidate_content: resumeContent.content as unknown as Record<
         string,
