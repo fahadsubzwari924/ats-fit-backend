@@ -11,6 +11,8 @@ export const MESSAGES = {
   FAILED_TO_GET_CUSTOMER_PORTAL_URL: 'Failed to get customer portal URL',
   PRO_STILL_ACTIVE:
     'Your Pro plan is still active. You can subscribe again once your current plan ends.',
+  CANCEL_PRO_FIRST:
+    'Your Pro plan is still active and will renew. Cancel Pro first, then delete your account.',
   NO_PAYMENT_ACCOUNT:
     "You haven't made any payments yet, so there's no billing to manage.",
 };

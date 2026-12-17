@@ -168,11 +168,19 @@ export class S3Service {
     }
   }
 
+  /**
+   * `isKeyLogged: false` keeps the key out of the logs (account deletion:
+   * keys can hold the original file name).
+   */
   async deleteObject(params: {
     bucketName: string;
     key: string;
+    isKeyLogged?: boolean;
   }): Promise<void> {
-    const { bucketName, key } = params;
+    const { bucketName, key, isKeyLogged = true } = params;
+    const location = isKeyLogged
+      ? `s3://${bucketName}/${key}`
+      : `an object in ${bucketName}`;
 
     try {
       const command = new DeleteObjectCommand({
@@ -181,12 +189,9 @@ export class S3Service {
       });
 
       await this.s3Client.send(command);
-      this.logger.log(`Successfully deleted s3://${bucketName}/${key}`);
+      this.logger.log(`Successfully deleted ${location}`);
     } catch (error) {
-      this.logger.error(
-        `Failed to delete object s3://${bucketName}/${key}`,
-        error,
-      );
+      this.logger.error(`Failed to delete ${location}`, error);
       throw this.handleS3Error(error, 'delete');
     }
   }

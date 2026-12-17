@@ -71,6 +71,8 @@ export const ERROR_CODES = {
   ACTIVE_SUBSCRIPTION_EXISTS: 'ERR_ACTIVE_SUBSCRIPTION_EXISTS',
   // S4: Pro is cancelling or in payment retries but still paid for.
   PRO_STILL_ACTIVE: 'ERR_PRO_STILL_ACTIVE',
+  // TODO 10: Pro still renews (or retries/paused), so the account can't be deleted.
+  CANCEL_PRO_FIRST: 'ERR_CANCEL_PRO_FIRST',
   // S7: no Creem customer id on any of the user's subscriptions.
   NO_PAYMENT_ACCOUNT: 'ERR_NO_PAYMENT_ACCOUNT',
   CHECKOUT_SESSION_CREATION_FAILED: 'ERR_CHECKOUT_SESSION_CREATION_FAILED',
