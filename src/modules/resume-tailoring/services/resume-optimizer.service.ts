@@ -28,10 +28,12 @@ import { SummaryGroundingContext } from '../interfaces/summary-grounding.interfa
 import { SENTENCE_PATTERN } from '../constants/summary.constants';
 import {
   collectResumeText,
+  countUnbackedNumbers,
   extractMetricTokens,
-  findUnsupportedMetricTokens,
+  isToolMention,
   withoutSentencePeriods,
 } from '../utils/summary-grounding.util';
+import { experienceYears } from '../cover-letter/utils/experience-years.util';
 import { PromptVariantResolverService } from './prompt-variant-resolver.service';
 import {
   BULLET_BUDGET_PER_RANK,
@@ -197,17 +199,23 @@ export class ResumeOptimizerService {
 
       // The summary is checked against the whole resume (ranking drops
       // bullets) and only the job's technologies, not its soft-skill keywords.
+      const jobToolSpellings = [
+        ...(jobAnalysis.technical?.programmingLanguages ?? []),
+        ...(jobAnalysis.technical?.frameworks ?? []),
+        ...(jobAnalysis.technical?.tools ?? []),
+        ...(jobAnalysis.technical?.databases ?? []),
+        ...(jobAnalysis.technical?.cloudPlatforms ?? []),
+      ];
       const summaryGrounding: SummaryGroundingContext = {
         sourceResumeText: collectResumeText(candidateContent),
         toolVocabulary: this.experienceTechAllowlistService.buildTechVocabulary(
           preAllowlistContent,
-          [
-            ...(jobAnalysis.technical?.programmingLanguages ?? []),
-            ...(jobAnalysis.technical?.frameworks ?? []),
-            ...(jobAnalysis.technical?.tools ?? []),
-            ...(jobAnalysis.technical?.databases ?? []),
-            ...(jobAnalysis.technical?.cloudPlatforms ?? []),
-          ],
+          jobToolSpellings,
+        ),
+        jobToolSpellings,
+        experienceYears: experienceYears(
+          candidateContent.experience ?? [],
+          new Date(),
         ),
       };
 
@@ -473,7 +481,7 @@ export class ResumeOptimizerService {
         summaryGrounding.sourceResumeText,
         ...(verifiedFacts ?? []).map((f) => f.userResponse),
       ],
-      summaryGrounding.toolVocabulary,
+      summaryGrounding,
     );
 
     this.scrubInventedMetrics(
@@ -729,27 +737,34 @@ export class ResumeOptimizerService {
     optimizedContent: TailoredContent,
     originalSummary: string,
     sources: string[],
-    toolVocabulary: Set<string>,
+    grounding: SummaryGroundingContext,
   ): void {
     const summary = optimizedContent.summary;
     if (!summary || summary === originalSummary) return;
 
-    const unsupportedNumbers = findUnsupportedMetricTokens(summary, sources);
-    const unsupportedTools =
-      toolVocabulary.size > 0
+    const unsupportedNumberCount = countUnbackedNumbers(
+      summary,
+      sources,
+      grounding.experienceYears,
+    );
+    const unsupportedTools = (
+      grounding.toolVocabulary.size > 0
         ? this.experienceTechAllowlistService.detectForbiddenTokens(
             withoutSentencePeriods(summary),
             withoutSentencePeriods(sources.join('\n')),
             new Set<string>(),
-            toolVocabulary,
+            grounding.toolVocabulary,
           )
-        : [];
-    if (unsupportedNumbers.length === 0 && unsupportedTools.length === 0) {
+        : []
+    ).filter((tool) =>
+      isToolMention(summary, tool, grounding.jobToolSpellings),
+    );
+    if (unsupportedNumberCount === 0 && unsupportedTools.length === 0) {
       return;
     }
 
     this.logger.warn('ungrounded_summary detected — using original summary', {
-      unsupportedNumberCount: unsupportedNumbers.length,
+      unsupportedNumberCount,
       unsupportedToolCount: unsupportedTools.length,
     });
     optimizedContent.summary = this.sanitizeSummary(originalSummary ?? '');

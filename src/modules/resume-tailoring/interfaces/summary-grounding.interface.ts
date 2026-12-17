@@ -4,4 +4,8 @@ export interface SummaryGroundingContext {
   sourceResumeText: string;
   /** Tool names to watch for: the user's skills plus the job's technologies. */
   toolVocabulary: Set<string>;
+  /** The job's technologies as the job writes them ("Go", "R"). */
+  jobToolSpellings: string[];
+  /** Years worked from the roles' dates (as the cover-letter check), or null. */
+  experienceYears: number | null;
 }
