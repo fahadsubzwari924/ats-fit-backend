@@ -1,6 +1,8 @@
 // src/shared/constants/resume-replacement.constants.ts
 export const RESUME_REPLACEMENT = {
   PREMIUM_MONTHLY_LIMIT: 3,
+  /** Free plan: replacements per UTC calendar month. */
+  FREE_MONTHLY_LIMIT: 1,
   IDEMPOTENCY_REPLAY_WINDOW_SECONDS: 30,
   ARCHIVE_RETENTION_DAYS: 90,
   RESTORE_WINDOW_DAYS: 7,

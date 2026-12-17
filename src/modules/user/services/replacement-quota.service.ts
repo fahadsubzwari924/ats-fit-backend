@@ -10,10 +10,7 @@ import { ResumeReplacementErrorCode } from '../../../shared/enums/resume-replace
 import { IReplacementQuota } from '../interfaces/replacement-quota.interface';
 import { ResumeReplacementAuditRepository } from '../repositories/resume-replacement-audit.repository';
 import { BetaEntitlementService } from '../../beta-access/services/beta-entitlement.service';
-import {
-  ForbiddenException,
-  TooManyRequestsException,
-} from '../../../shared/exceptions/custom-http-exceptions';
+import { TooManyRequestsException } from '../../../shared/exceptions/custom-http-exceptions';
 
 @Injectable()
 export class ReplacementQuotaService {
@@ -31,78 +28,48 @@ export class ReplacementQuotaService {
   /**
    * Assert that the user is allowed to perform a resume replacement.
    *
-   * Throws ForbiddenException (403) when the user has no active paid
-   * subscription (UPGRADE_REQUIRED).
+   * Pro (and beta/manual premium) users get PREMIUM_MONTHLY_LIMIT per window;
+   * Free users get FREE_MONTHLY_LIMIT per UTC calendar month.
    *
    * Throws TooManyRequestsException (429) when the user has exhausted their
-   * monthly replacement quota (REPLACEMENT_QUOTA_EXCEEDED), including the
-   * reset timestamp in the exception details.
+   * replacement quota (REPLACEMENT_QUOTA_EXCEEDED), including the reset
+   * timestamp in the exception details.
    */
   async assertCanReplace(userId: string): Promise<void> {
-    const subscription = await this.findActiveSubscriptionWithPlan(userId);
+    const quota = await this.getCurrentQuota(userId);
+    if (quota.used < quota.limit) return;
 
-    if (!subscription) {
-      const isPremium = await this.isPremiumWithoutSubscription(userId);
-      if (!isPremium) {
-        throw new ForbiddenException(
-          'A premium subscription is required to replace your resume.',
-          ResumeReplacementErrorCode.UPGRADE_REQUIRED,
-        );
-      }
-      const quota = await this.resolvePremiumCalendarQuota(userId);
-      if (quota.used >= quota.limit) {
-        this.logger.warn(
-          `Replacement quota exceeded for userId=${userId}: used=${quota.used} limit=${quota.limit} resetsAt=${quota.resetsAt.toISOString()}`,
-        );
-        throw new TooManyRequestsException<{ resetsAt: string }>(
-          'Monthly resume replacement limit reached. Please try again after your quota resets.',
-          ResumeReplacementErrorCode.REPLACEMENT_QUOTA_EXCEEDED,
-          undefined,
-          { resetsAt: quota.resetsAt.toISOString() },
-        );
-      }
-      return;
-    }
-
-    const quota = await this.resolveQuota(userId, subscription);
-
-    if (quota.used >= quota.limit) {
-      this.logger.warn(
-        `Replacement quota exceeded for userId=${userId}: used=${quota.used} limit=${quota.limit} resetsAt=${quota.resetsAt.toISOString()}`,
-      );
-      throw new TooManyRequestsException<{ resetsAt: string }>(
-        'Monthly resume replacement limit reached. Please try again after your quota resets.',
-        ResumeReplacementErrorCode.REPLACEMENT_QUOTA_EXCEEDED,
-        undefined,
-        { resetsAt: quota.resetsAt.toISOString() },
-      );
-    }
+    this.logger.warn(
+      `Replacement quota exceeded for userId=${userId}: used=${quota.used} limit=${quota.limit} resetsAt=${quota.resetsAt.toISOString()}`,
+    );
+    throw new TooManyRequestsException<{ resetsAt: string }>(
+      'Monthly resume replacement limit reached. Please try again after your quota resets.',
+      ResumeReplacementErrorCode.REPLACEMENT_QUOTA_EXCEEDED,
+      undefined,
+      { resetsAt: quota.resetsAt.toISOString() },
+    );
   }
 
   /**
    * Return the current quota state for the user without throwing.
-   * Beta users without a subscription get the full premium limit on a
-   * calendar-month window. Returns a zero-quota object only for freemium
-   * users with neither a subscription nor active beta access.
+   * Subscribers use their billing window. Everyone else uses the UTC
+   * calendar month: beta/manual premium users get the premium limit, Free
+   * users get FREE_MONTHLY_LIMIT. Only `replacement` rows count, so
+   * onboarding uploads and changes never use up the quota.
    */
   async getCurrentQuota(userId: string): Promise<IReplacementQuota> {
     const subscription = await this.findActiveSubscriptionWithPlan(userId);
-
-    if (!subscription) {
-      const isPremium = await this.isPremiumWithoutSubscription(userId);
-      if (isPremium) {
-        return this.resolvePremiumCalendarQuota(userId);
-      }
-      const now = new Date();
-      return {
-        used: 0,
-        limit: 0,
-        windowStart: now,
-        resetsAt: now,
-      };
+    if (subscription) {
+      return this.resolveQuota(userId, subscription);
     }
 
-    return this.resolveQuota(userId, subscription);
+    const isPremium = await this.isPremiumWithoutSubscription(userId);
+    return this.resolveCalendarMonthQuota(
+      userId,
+      isPremium
+        ? RESUME_REPLACEMENT.PREMIUM_MONTHLY_LIMIT
+        : RESUME_REPLACEMENT.FREE_MONTHLY_LIMIT,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -124,11 +91,12 @@ export class ReplacementQuotaService {
   }
 
   /**
-   * Premium users without a subscription row get the full quota on a
-   * calendar-month window (1st of month → 1st of next month).
+   * Users without a subscription row get `limit` replacements per UTC
+   * calendar month (1st of month → 1st of next month).
    */
-  private async resolvePremiumCalendarQuota(
+  private async resolveCalendarMonthQuota(
     userId: string,
+    limit: number,
   ): Promise<IReplacementQuota> {
     const now = new Date();
     const windowStart = new Date(
@@ -139,12 +107,7 @@ export class ReplacementQuotaService {
       userId,
       windowStart,
     );
-    return {
-      used,
-      limit: RESUME_REPLACEMENT.PREMIUM_MONTHLY_LIMIT,
-      windowStart,
-      resetsAt,
-    };
+    return { used, limit, windowStart, resetsAt };
   }
 
   /**
