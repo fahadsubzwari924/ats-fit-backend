@@ -2,9 +2,13 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JobApplicationController } from './job-application.controller';
 import { JobApplicationInterviewController } from './controllers/job-application-interview.controller';
+import { JobApplicationStatusController } from './controllers/job-application-status.controller';
 import { JobApplicationService } from './job-application.service';
 import { JobApplicationInterviewService } from './services/job-application-interview.service';
 import { JobTailoringLinkService } from './services/job-tailoring-link.service';
+import { JobApplicationStatusService } from './services/job-application-status.service';
+import { JobApplicationArchiveService } from './services/job-application-archive.service';
+import { JobApplicationResponseService } from './services/job-application-response.service';
 import { JobApplication } from '../../database/entities/job-application.entity';
 import { JobApplicationInterview } from '../../database/entities/job-application-interview.entity';
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
@@ -22,11 +26,18 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
     ]),
     SharedModule,
   ],
-  controllers: [JobApplicationController, JobApplicationInterviewController],
+  controllers: [
+    JobApplicationController,
+    JobApplicationInterviewController,
+    JobApplicationStatusController,
+  ],
   providers: [
     JobApplicationService,
     JobApplicationInterviewService,
     JobTailoringLinkService,
+    JobApplicationStatusService,
+    JobApplicationArchiveService,
+    JobApplicationResponseService,
     FieldSelectionService,
   ],
   exports: [

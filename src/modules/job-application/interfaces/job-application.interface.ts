@@ -125,6 +125,7 @@ export interface IJobApplicationQuery {
   sort_by?: string;
   sort_order?: 'ASC' | 'DESC';
   fields?: string[];
+  include_archived?: boolean;
 }
 
 export interface IJobApplicationStats {

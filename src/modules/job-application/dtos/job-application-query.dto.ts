@@ -10,11 +10,13 @@ import {
   Max,
   IsArray,
   IsIn,
+  IsBoolean,
   MaxLength,
   Validate,
   Allow,
 } from 'class-validator';
 import { ApplicationStatus } from '../../../database/entities/job-application.entity';
+import { QueryBoolean } from '../../../shared/utils/transformers';
 import { JobApplicationQueryDateRangesConstraint } from './job-application-query-date-ranges.constraint';
 import { JobBoardSource } from '../enums/job-board-source.enum';
 import { WorkMode } from '../enums/work-mode.enum';
@@ -209,4 +211,25 @@ export class JobApplicationQueryDto {
   @IsOptional()
   @IsIn(['ASC', 'DESC'])
   sort_order?: 'ASC' | 'DESC';
+
+  @ApiPropertyOptional({
+    description: 'Include archived applications',
+    default: false,
+  })
+  @QueryBoolean()
+  @IsOptional()
+  @IsBoolean()
+  include_archived?: boolean;
+}
+
+/** `GET /job-applications/stats` query. */
+export class JobApplicationStatsQueryDto {
+  @ApiPropertyOptional({
+    description: 'Count archived applications too',
+    default: false,
+  })
+  @QueryBoolean()
+  @IsOptional()
+  @IsBoolean()
+  include_archived?: boolean;
 }
