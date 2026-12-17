@@ -72,3 +72,45 @@ describe('BatchRunLifecycleService.recordJobFailure', () => {
     );
   });
 });
+
+describe('BatchRunLifecycleService.finishRunIfDone', () => {
+  it('sends nothing while the run still has jobs to go (Postgres UPDATE gives [[], 0])', async () => {
+    const events = { emitBatchEvent: jest.fn(), publishRunEvent: jest.fn() };
+    const lifecycle = new BatchRunLifecycleService(
+      {} as never,
+      { query: jest.fn().mockResolvedValue([[], 0]) } as never,
+      events as never,
+    );
+    await lifecycle.finishRunIfDone('run-1');
+    expect(events.emitBatchEvent).not.toHaveBeenCalled();
+    expect(events.publishRunEvent).not.toHaveBeenCalled();
+  });
+
+  it('reads the finished run from the [rows, count] result', async () => {
+    const events = { emitBatchEvent: jest.fn(), publishRunEvent: jest.fn() };
+    const finished = {
+      total_jobs: 2,
+      completed_jobs: 2,
+      failed_jobs: 0,
+      status: 'completed',
+      user_id: 'user-a',
+      completed_at: new Date(),
+      duration_ms: 4000,
+    };
+    const lifecycle = new BatchRunLifecycleService(
+      {} as never,
+      { query: jest.fn().mockResolvedValue([[finished], 1]) } as never,
+      events as never,
+    );
+    await lifecycle.finishRunIfDone('run-1');
+    expect(events.publishRunEvent).toHaveBeenCalledWith(
+      'user-a',
+      TAILORING_RUN_SSE_EVENTS.RUN_COMPLETED,
+      expect.objectContaining({
+        status: 'completed',
+        summary: { total: 2, succeeded: 2, failed: 0 },
+        totalDurationMs: 4000,
+      }),
+    );
+  });
+});

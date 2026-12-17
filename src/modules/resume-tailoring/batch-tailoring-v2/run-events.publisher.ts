@@ -5,6 +5,7 @@ import { BatchTailoringRun } from '../../../database/entities/batch-tailoring-ru
 import { BatchTailoringV2EventsGateway } from './batch-tailoring-v2.events.gateway';
 import { TailoringRunEventsGateway } from './tailoring-run-events.gateway';
 import type { TailoringRunEventName } from './constants/tailoring-runs.constants';
+import { returningRows } from './utils/returning-rows.util';
 import { toRunErrorLog } from './utils/run-error-log.util';
 
 /**
@@ -31,9 +32,11 @@ export class RunEventsPublisher {
     data: Record<string, unknown>,
   ): Promise<void> {
     try {
-      const rows: Array<{ last_event_id: number }> = await this.runRepo.query(
-        `UPDATE batch_tailoring_runs SET last_event_id = last_event_id + 1 WHERE id = $1 RETURNING last_event_id`,
-        [batchId],
+      const rows = returningRows<{ last_event_id: number }>(
+        await this.runRepo.query(
+          `UPDATE batch_tailoring_runs SET last_event_id = last_event_id + 1 WHERE id = $1 RETURNING last_event_id`,
+          [batchId],
+        ),
       );
       const eventId = rows[0]?.last_event_id ?? 0;
       this.batchEvents.publish({ batchId, eventName, data, eventId });

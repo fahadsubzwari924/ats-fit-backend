@@ -10,6 +10,7 @@ import {
   FINISH_RUN_SQL,
   TERMINAL_JOB_STATES,
 } from './constants/batch-run-sql.constants';
+import { returningRows } from './utils/returning-rows.util';
 import { toRunErrorLog } from './utils/run-error-log.util';
 import type { BatchJobError } from '../interfaces/batch-job-error.interface';
 import type { RunJobRef } from './interfaces/tailoring-run-event.interface';
@@ -122,10 +123,9 @@ export class BatchRunLifecycleService {
    * RETURNING) publishes `batch_completed` / `run_completed`.
    */
   async finishRunIfDone(runId: string): Promise<void> {
-    const rows: FinishedRunRow[] = await this.runRepo.query(FINISH_RUN_SQL, [
-      runId,
-    ]);
-    const row = rows[0];
+    const row = returningRows<FinishedRunRow>(
+      await this.runRepo.query(FINISH_RUN_SQL, [runId]),
+    )[0];
     if (!row) return;
     const totalDurationMs =
       row.duration_ms == null ? null : Math.round(Number(row.duration_ms));
