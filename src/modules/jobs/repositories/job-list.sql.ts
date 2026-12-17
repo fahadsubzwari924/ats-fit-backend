@@ -1,0 +1,63 @@
+import { InterviewOutcome } from '../../job-application/enums/interview-outcome.enum';
+import type { JobListScope } from '../interfaces/job-list-filters.interface';
+
+/**
+ * Extra `job_applications ja` conditions for a scope. Appends its values to
+ * `params` and refers to them by position.
+ */
+export function scopeCondition(scope: JobListScope, params: unknown[]): string {
+  const conditions: string[] = [];
+  if (!scope.includeArchived) conditions.push('ja.archived_at IS NULL');
+  if (scope.jobId) {
+    params.push(scope.jobId);
+    conditions.push(`ja.id = $${params.length}`);
+  }
+  return conditions.map((condition) => ` AND ${condition}`).join('');
+}
+
+/*
+ * Interview times are `timestamp` (no zone) holding the app's wall-clock
+ * time, so "now" ($2) is cast to `timestamp` the same way (the offset is
+ * dropped) to compare like with like.
+ */
+const IS_UPCOMING = `(i.scheduled_at > $2::timestamp AND i.outcome = '${InterviewOutcome.PENDING}')`;
+const HAPPENED_AT = 'COALESCE(i.completed_at, i.scheduled_at)';
+
+/** $1 user id, $2 now. Rank 1 per (job, upcoming?) = next upcoming / last past. */
+export const INTERVIEW_SUMMARIES_SQL = (scopeSql: string): string => `
+  SELECT ranked.* FROM (
+    SELECT i.id,
+           i.job_application_id AS "jobApplicationId",
+           i.stage,
+           i.outcome,
+           i.scheduled_at AS "scheduledAt",
+           ${HAPPENED_AT} AS "happenedAt",
+           i.interviewer_name AS "interviewerName",
+           ${IS_UPCOMING} AS "isUpcoming",
+           ROW_NUMBER() OVER (
+             PARTITION BY i.job_application_id, ${IS_UPCOMING}
+             ORDER BY CASE WHEN ${IS_UPCOMING} THEN i.scheduled_at END ASC,
+                      ${HAPPENED_AT} DESC
+           ) AS rank
+      FROM job_application_interviews i
+      JOIN job_applications ja ON ja.id = i.job_application_id
+     WHERE ja.user_id = $1${scopeSql}
+       AND i.outcome <> '${InterviewOutcome.CANCELLED}'
+       AND (${IS_UPCOMING} OR ${HAPPENED_AT} <= $2::timestamp)
+  ) ranked
+  WHERE ranked.rank = 1`;
+
+/** $1 user id, $2 active run statuses, $3 active job states. */
+export const ACTIVE_RUNS_SQL = (scopeSql: string): string => `
+  SELECT DISTINCT ON (bj.job_application_id)
+         bj.job_application_id AS "jobApplicationId",
+         bj.id AS "batchJobId",
+         bj.state
+    FROM batch_tailoring_jobs bj
+    JOIN batch_tailoring_runs br ON br.id = bj.batch_id
+    JOIN job_applications ja ON ja.id = bj.job_application_id
+   WHERE br.user_id = $1
+     AND ja.user_id = $1${scopeSql}
+     AND br.status = ANY($2)
+     AND bj.state = ANY($3)
+   ORDER BY bj.job_application_id, bj.created_at DESC`;
