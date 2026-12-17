@@ -6,6 +6,12 @@ import type { TailoringRunEventEnvelope } from './interfaces/tailoring-run-event
  * In-process pub-sub for the per-user runs stream (J4). The batch v2
  * per-batch gateway keeps its own event shapes; this one carries the
  * tailoring-run shapes (named stages, timings) for every run of a user.
+ *
+ * Single instance only: an event reaches streams opened on the same process
+ * as the worker that published it. Fine while the API runs as one instance
+ * (Railway today). With more instances, publish through Redis pub/sub (Bull
+ * already has a Redis); snapshots stay correct either way, as they're read
+ * from the database.
  */
 @Injectable()
 export class TailoringRunEventsGateway implements OnModuleDestroy {
