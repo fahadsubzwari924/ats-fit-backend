@@ -20,6 +20,20 @@ export interface BulletDiff {
   addedKeywords: string[];
   /** Jaccard token-overlap similarity score between original and optimized (0–1). */
   similarity: number;
+  /**
+   * Index of the original bullet (responsibilities then achievements,
+   * de-duplicated: the order profile questions use). Set on `modified`,
+   * `unchanged` and `removed`; absent on `added` and on diffs saved before
+   * removed lines were included.
+   */
+  originalIndex?: number;
+}
+
+/** The headline under the candidate's name (`title`). */
+export interface HeadlineDiff {
+  changeType: DiffChangeType;
+  original: string;
+  optimized: string;
 }
 
 /** Diff for a single skill category (languages, frameworks, tools, etc.). */
@@ -90,6 +104,12 @@ export interface EnhancedResumeDiff {
   experience: ExperienceDiff[];
 
   keywordAnalysis: KeywordCoverageAnalysis;
+
+  /** Headline change; absent on diffs saved before TODO 17. */
+  headline?: HeadlineDiff | null;
+  /** Education / certificate lines the new resume no longer has (TODO 17). */
+  removedEducation?: string[];
+  removedCertifications?: string[];
 
   /**
    * Backward-compatible flat array consumed by the existing frontend

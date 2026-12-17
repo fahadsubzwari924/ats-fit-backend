@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  BulletDiff,
   DiffChangeType,
   EnhancedResumeDiff,
   ExperienceDiff,
@@ -8,8 +7,18 @@ import {
   LegacySectionChange,
   SkillsCategoryDiff,
 } from '../interfaces/enhanced-resume-diff.interface';
-import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
-import { JACCARD_SIMILARITY_THRESHOLD } from '../../../shared/constants/resume-tailoring.constants';
+import {
+  Experience,
+  TailoredContent,
+} from '../interfaces/resume-extracted-keywords.interface';
+import { listExperienceBullets } from '../utils/experience-bullets.util';
+import { matchExperienceBullets } from '../utils/bullet-matching.util';
+import { findAddedKeywords } from '../utils/resume-diff-text.util';
+import {
+  computeHeadlineDiff,
+  findRemovedCertifications,
+  findRemovedEducation,
+} from '../utils/resume-section-removals.util';
 import { KeywordMatchScoringService } from './keyword-match-scoring.service';
 import { JobAnalysisResult } from '../interfaces/job-analysis.interface';
 
@@ -108,11 +117,18 @@ export class ChangesDiffComputationService {
       experienceDiffs,
     );
 
-    const sectionsChanged = this.countSectionsChanged(
-      summaryDiff,
-      skillsDiff,
-      experienceDiffs,
+    const headline = computeHeadlineDiff(original, optimized);
+    const removedEducation = findRemovedEducation(original, optimized);
+    const removedCertifications = findRemovedCertifications(
+      original,
+      optimized,
     );
+
+    const sectionsChanged =
+      this.countSectionsChanged(summaryDiff, skillsDiff, experienceDiffs) +
+      (headline && headline.changeType !== 'unchanged' ? 1 : 0) +
+      (removedEducation.length ? 1 : 0) +
+      (removedCertifications.length ? 1 : 0);
 
     const totalChanges = changes.filter(
       (c) => c.changeType !== 'unchanged',
@@ -131,6 +147,9 @@ export class ChangesDiffComputationService {
       skills: skillsDiff,
       experience: experienceDiffs,
       keywordAnalysis,
+      headline,
+      removedEducation,
+      removedCertifications,
       changes,
     };
   }
@@ -152,7 +171,7 @@ export class ChangesDiffComputationService {
     const changeType: DiffChangeType =
       orig === opt ? 'unchanged' : opt && !orig ? 'added' : 'modified';
 
-    const addedKeywords = this.findAddedKeywords(orig, opt, targetKeywords);
+    const addedKeywords = findAddedKeywords(orig, opt, targetKeywords);
 
     return { changeType, original: orig, optimized: opt, addedKeywords };
   }
@@ -213,110 +232,65 @@ export class ChangesDiffComputationService {
     optimized: TailoredContent['experience'],
     targetKeywords: string[],
   ): ExperienceDiff[] {
-    if (!optimized?.length) return [];
-
-    return optimized.map((optExp, idx) => {
-      const origExp = original?.[idx];
-
-      if (!origExp) {
-        return {
-          company: optExp.company ?? '',
-          position: optExp.position ?? '',
-          changeType: 'added' as DiffChangeType,
-          titleChanged: false,
-          originalTitle: '',
-          optimizedTitle: optExp.position ?? '',
-          bulletChanges: (optExp.responsibilities ?? []).map((b) => ({
-            changeType: 'added' as DiffChangeType,
-            original: '',
-            optimized: b,
-            addedKeywords: this.findAddedKeywords('', b, targetKeywords),
-            similarity: 0,
-          })),
-        };
-      }
-
-      const titleChanged = (origExp.position ?? '') !== (optExp.position ?? '');
-
-      const bulletChanges = this.matchBullets(
-        origExp.responsibilities ?? [],
-        optExp.responsibilities ?? [],
-        targetKeywords,
-      );
-
-      const hasChanges =
-        titleChanged || bulletChanges.some((b) => b.changeType !== 'unchanged');
-
-      return {
-        company: optExp.company ?? origExp.company ?? '',
-        position: optExp.position ?? origExp.position ?? '',
-        changeType: hasChanges ? 'modified' : 'unchanged',
-        titleChanged,
+    const optimizedDiffs = (optimized ?? []).map((optExp, idx) =>
+      this.diffExperience(original?.[idx], optExp, targetKeywords),
+    );
+    // Roles the new resume dropped entirely (TODO 17): every line removed.
+    const droppedDiffs = (original ?? [])
+      .slice(optimized?.length ?? 0)
+      .map((origExp) => ({
+        company: origExp.company ?? '',
+        position: origExp.position ?? '',
+        changeType: 'removed' as DiffChangeType,
+        titleChanged: false,
         originalTitle: origExp.position ?? '',
-        optimizedTitle: optExp.position ?? '',
-        bulletChanges,
-      };
-    });
+        optimizedTitle: '',
+        bulletChanges: matchExperienceBullets(
+          listExperienceBullets(origExp),
+          [],
+          targetKeywords,
+        ),
+      }));
+    return [...optimizedDiffs, ...droppedDiffs];
   }
 
   /**
-   * Match original bullets to optimized bullets using greedy Jaccard similarity.
-   * Each original bullet is matched to the closest optimized bullet not yet claimed.
+   * Bullets are responsibilities then achievements, de-duplicated (the order
+   * profile questions use), compared on both sides.
    */
-  private matchBullets(
-    origBullets: string[],
-    optBullets: string[],
+  private diffExperience(
+    origExp: Experience | undefined,
+    optExp: Experience,
     targetKeywords: string[],
-  ): BulletDiff[] {
-    if (!optBullets.length) return [];
-
-    const used = new Set<number>();
-    const results: BulletDiff[] = [];
-
-    for (const optBullet of optBullets) {
-      let bestIdx = -1;
-      let bestScore = -1;
-
-      for (let i = 0; i < origBullets.length; i++) {
-        if (used.has(i)) continue;
-        const score = this.jaccardSimilarity(origBullets[i], optBullet);
-        if (score > bestScore) {
-          bestScore = score;
-          bestIdx = i;
-        }
-      }
-
-      if (bestIdx >= 0 && bestScore >= JACCARD_SIMILARITY_THRESHOLD) {
-        used.add(bestIdx);
-        const origBullet = origBullets[bestIdx];
-        const addedKeywords = this.findAddedKeywords(
-          origBullet,
-          optBullet,
-          targetKeywords,
-        );
-        const changeType: DiffChangeType =
-          origBullet.trim() === optBullet.trim() ? 'unchanged' : 'modified';
-
-        results.push({
-          changeType,
-          original: origBullet,
-          optimized: optBullet,
-          addedKeywords,
-          similarity: Math.round(bestScore * 100) / 100,
-        });
-      } else {
-        // No sufficiently similar original — treat as new bullet
-        results.push({
-          changeType: 'added',
-          original: '',
-          optimized: optBullet,
-          addedKeywords: this.findAddedKeywords('', optBullet, targetKeywords),
-          similarity: 0,
-        });
-      }
+  ): ExperienceDiff {
+    const bulletChanges = matchExperienceBullets(
+      origExp ? listExperienceBullets(origExp) : [],
+      listExperienceBullets(optExp),
+      targetKeywords,
+    );
+    if (!origExp) {
+      return {
+        company: optExp.company ?? '',
+        position: optExp.position ?? '',
+        changeType: 'added',
+        titleChanged: false,
+        originalTitle: '',
+        optimizedTitle: optExp.position ?? '',
+        bulletChanges,
+      };
     }
-
-    return results;
+    const titleChanged = (origExp.position ?? '') !== (optExp.position ?? '');
+    const hasChanges =
+      titleChanged || bulletChanges.some((b) => b.changeType !== 'unchanged');
+    return {
+      company: optExp.company ?? origExp.company ?? '',
+      position: optExp.position ?? origExp.position ?? '',
+      changeType: hasChanges ? 'modified' : 'unchanged',
+      titleChanged,
+      originalTitle: origExp.position ?? '',
+      optimizedTitle: optExp.position ?? '',
+      bulletChanges,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -485,50 +459,6 @@ export class ChangesDiffComputationService {
   // ---------------------------------------------------------------------------
   // Utility helpers
   // ---------------------------------------------------------------------------
-
-  /**
-   * Jaccard similarity between two strings based on word tokens.
-   * Returns a value in [0, 1].
-   */
-  private jaccardSimilarity(a: string, b: string): number {
-    const tokA = this.tokenize(a);
-    const tokB = this.tokenize(b);
-
-    if (!tokA.size && !tokB.size) return 1;
-    if (!tokA.size || !tokB.size) return 0;
-
-    const intersection = [...tokA].filter((t) => tokB.has(t)).length;
-    const union = new Set([...tokA, ...tokB]).size;
-
-    return union > 0 ? intersection / union : 0;
-  }
-
-  private tokenize(text: string): Set<string> {
-    return new Set(
-      text
-        .toLowerCase()
-        .split(/\W+/)
-        .filter((t) => t.length > 1),
-    );
-  }
-
-  /**
-   * Determine which target keywords appear in `optimized` text but not in `original` text.
-   */
-  private findAddedKeywords(
-    original: string,
-    optimized: string,
-    targetKeywords: string[],
-  ): string[] {
-    const origLower = original.toLowerCase();
-    const optLower = optimized.toLowerCase();
-
-    return targetKeywords.filter(
-      (kw) =>
-        optLower.includes(kw.toLowerCase()) &&
-        !origLower.includes(kw.toLowerCase()),
-    );
-  }
 
   /** Convert full resume content to a flat string for keyword matching. */
   private contentToText(content: TailoredContent): string {
