@@ -35,10 +35,11 @@ export class ResumeTextReaderService {
         this.toUploadedFile(fileName, fileBuffer),
       );
     } catch (error) {
+      // Retryable: pdf-parse can fail on the first parse in a fresh process
+      // and succeed on the next attempt.
       throw new ResumeReadingError(
         ResumeReadingFailureReason.EXTRACTION_FAILED,
         `Could not read the PDF: ${errorText(error)}`,
-        false,
       );
     }
 

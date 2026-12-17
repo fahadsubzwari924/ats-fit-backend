@@ -48,6 +48,18 @@ describe('ResumeTextReaderService', () => {
     expect(error.isRetryable).toBe(true);
   });
 
+  it('a PDF parse failure is extraction_failed and retryable', async () => {
+    const error = await reasonOf(
+      build({
+        extractTextFromResume: jest
+          .fn()
+          .mockRejectedValue(new Error('bad XRef entry')),
+      }).readText('url', 'cv.pdf'),
+    );
+    expect(error.reason).toBe(ResumeReadingFailureReason.EXTRACTION_FAILED);
+    expect(error.isRetryable).toBe(true);
+  });
+
   it('an AI extraction failure is extraction_failed', async () => {
     const error = await reasonOf(
       build({
