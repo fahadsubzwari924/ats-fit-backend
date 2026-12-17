@@ -6,8 +6,12 @@ import { QueueMessage } from '../../database/entities/queue-message.entity';
 import { ExtractedResumeContent } from '../../database/entities/extracted-resume-content.entity';
 import { UserSubscription } from '../../database/entities/user-subscription.entity';
 import { ResumeReplacementAudit } from '../../database/entities/resume-replacement-audit.entity';
+import { TailoringQuestion } from '../../database/entities/tailoring-session.entity';
 import { UserService } from './user.service';
 import { UserController } from './user.controller';
+import { PastResumesController } from './controllers/past-resumes.controller';
+import { PastResumesService } from './services/past-resumes.service';
+import { PastResumeRepository } from './repositories/past-resume.repository';
 import { ResumeContentService } from '../resume-tailoring/services/resume-content.service';
 import { ResumeTailoringModule } from '../resume-tailoring/resume-tailoring.module';
 import { AuthModule } from '../auth/auth.module';
@@ -31,6 +35,7 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
       ExtractedResumeContent,
       UserSubscription,
       ResumeReplacementAudit,
+      TailoringQuestion,
     ]),
     forwardRef(() => ResumeTailoringModule),
     forwardRef(() => AuthModule),
@@ -39,7 +44,7 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     BetaAccessModule,
     ExternalModule,
   ],
-  controllers: [UserController],
+  controllers: [UserController, PastResumesController],
   providers: [
     UserService,
     ResumeContentService,
@@ -49,6 +54,8 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     RestoreArchivedResumeService,
     ArchivePurgeService,
     ResumeUploadService,
+    PastResumesService,
+    PastResumeRepository,
   ],
   exports: [UserService],
 })
