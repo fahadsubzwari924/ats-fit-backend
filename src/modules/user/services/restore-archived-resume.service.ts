@@ -3,10 +3,12 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
+import { Resume } from '../../../database/entities/resume.entity';
 import { ResumeReplacementAuditRepository } from '../repositories/resume-replacement-audit.repository';
 import {
   ResumeReplacementErrorCode,
@@ -16,6 +18,8 @@ import { RESUME_REPLACEMENT } from '../../../shared/constants/resume-replacement
 
 @Injectable()
 export class RestoreArchivedResumeService {
+  private readonly logger = new Logger(RestoreArchivedResumeService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly auditRepo: ResumeReplacementAuditRepository,
@@ -77,17 +81,7 @@ export class RestoreArchivedResumeService {
         [archivedExtractId],
       );
 
-      // Restore the most recently archived resume for this user as the paired record
-      await em.query(
-        `UPDATE user_resumes
-         SET "isActive" = true, archived_at = NULL
-         WHERE id = (
-           SELECT id FROM user_resumes
-           WHERE user_id = $1 AND "isActive" = false AND archived_at IS NOT NULL
-           ORDER BY archived_at DESC LIMIT 1
-         )`,
-        [userId],
-      );
+      await this.restorePairedFile(em, userId, target, restoredAt);
     });
 
     await this.auditRepo.recordAttempt({
@@ -98,5 +92,44 @@ export class RestoreArchivedResumeService {
     });
 
     return { restoredAt };
+  }
+
+  /**
+   * Brings back the file the restored extract was read from. An extract
+   * created before `resume_id` existed (and not paired by the backfill) falls
+   * back to the newest file archived before this restore.
+   */
+  private async restorePairedFile(
+    em: EntityManager,
+    userId: string,
+    target: ExtractedResumeContent,
+    restoredAt: Date,
+  ): Promise<void> {
+    if (target.resumeId) {
+      const restored = await em
+        .createQueryBuilder()
+        .update(Resume)
+        .set({ isActive: true, archivedAt: null })
+        .where('id = :resumeId AND user_id = :userId', {
+          resumeId: target.resumeId,
+          userId,
+        })
+        .execute();
+      if (restored.affected) return;
+    }
+
+    this.logger.warn(
+      `Extract ${target.id} of user ${userId} has no linked file; restoring the newest archived file instead`,
+    );
+    await em.query(
+      `UPDATE user_resumes
+       SET "isActive" = true, archived_at = NULL
+       WHERE id = (
+         SELECT id FROM user_resumes
+         WHERE user_id = $1 AND "isActive" = false AND archived_at < $2
+         ORDER BY archived_at DESC LIMIT 1
+       )`,
+      [userId, restoredAt],
+    );
   }
 }

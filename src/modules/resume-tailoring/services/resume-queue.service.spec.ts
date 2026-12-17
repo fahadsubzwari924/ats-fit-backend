@@ -121,14 +121,12 @@ describe('ResumeQueueService.addResumeProcessingJob when Bull rejects the job', 
     }).compile();
 
     await expect(
-      moduleRef
-        .get(ResumeQueueService)
-        .addResumeProcessingJob('user-1', {
-          id: 'resume-file-1',
-          fileName: 'cv.pdf',
-          s3Url: 'https://bucket/cv.pdf',
-          fileSize: 1234,
-        }),
+      moduleRef.get(ResumeQueueService).addResumeProcessingJob('user-1', {
+        id: 'resume-file-1',
+        fileName: 'cv.pdf',
+        s3Url: 'https://bucket/cv.pdf',
+        fileSize: 1234,
+      }),
     ).rejects.toThrow('Redis down');
 
     const [{ id: createdExtractId }] = resumeContentService
