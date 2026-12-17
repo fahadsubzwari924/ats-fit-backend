@@ -380,7 +380,6 @@ export class ResumeGenerationOrchestratorService {
         this.runAnalysisAndProcessing(input),
       );
     this.throwIfAborted(signal, 'post-analysis');
-    await this.reportStage(input, { stage: TailoringStage.MATCHING });
     await this.reportStage(input, { stage: TailoringStage.REWRITING });
 
     const { optimizationResult, optimizationTime } = await this.withStage(

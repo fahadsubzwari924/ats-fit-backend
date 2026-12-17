@@ -95,7 +95,7 @@ describe('ResumeGenerationOrchestratorService named stages (J4)', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('reports reading_job → matching → rewriting → building_pdf → saving, each before its work', async () => {
+  it('reports reading_job → rewriting → building_pdf → saving, each before its work', async () => {
     const calls: string[] = [];
     const updates: TailoringStageUpdate[] = [];
     const orchestrator = buildOrchestrator(calls);

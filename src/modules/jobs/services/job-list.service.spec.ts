@@ -96,7 +96,7 @@ describe('JobListService', () => {
       status: 'queued',
       stage: null,
       step: 0,
-      steps: 5,
+      steps: 4,
     });
   });
 

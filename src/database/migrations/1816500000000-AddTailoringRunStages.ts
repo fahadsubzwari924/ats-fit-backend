@@ -6,7 +6,7 @@ const OPEN_JOBS_INDEX = 'IDX_batch_tailoring_jobs_open_stage_started';
  * J4: tailoring as a background run with real stages.
  *
  *  - `batch_tailoring_jobs.stage`: the named pipeline step the job is in
- *    (`reading_job` → `matching` → `rewriting` → `building_pdf` → `saving`);
+ *    (`reading_job` → `rewriting` → `building_pdf` → `saving`);
  *    NULL while queued and for rows from before this change.
  *  - `batch_tailoring_jobs.stage_started_at`: when the current step (or the
  *    wait in the queue) began. Defaults to now so the stuck-job sweep has a

@@ -207,14 +207,14 @@ describe('BatchTailoringV2Processor stages and outcome (J4)', () => {
       )
       .map((event) => event.data);
     expect(progress.map((data) => (data as { step: number }).step)).toEqual([
-      1, 2, 3, 4, 5,
+      1, 2, 3, 4,
     ]);
     expect(progress[0]).toMatchObject({
       runId: BATCH_ID,
       jobId: BATCH_JOB_ID,
       jobApplicationId: 'job-app-1',
       stage: TailoringStage.READING_JOB,
-      steps: 5,
+      steps: 4,
       startedAt: expect.any(String),
     });
   });

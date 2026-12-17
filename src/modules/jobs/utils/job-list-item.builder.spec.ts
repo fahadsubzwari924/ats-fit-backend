@@ -100,8 +100,8 @@ describe('buildJobListItem', () => {
       runId: 'run-1',
       status: 'analyzing',
       stage: TailoringStage.REWRITING,
-      step: 3,
-      steps: 5,
+      step: 2,
+      steps: 4,
     });
     expect(job.nextStep.kind).toBe('view_progress');
     expect(job.nextStepAt).toEqual(interviewAt);
