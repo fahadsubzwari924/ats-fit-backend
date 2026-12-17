@@ -71,7 +71,7 @@ export class PastResumeRepository {
   ): Promise<PastResumeFile[]> {
     if (resumeIds.length === 0) return [];
     return this.resumeRepo.find({
-      select: ['id', 'fileName', 'fileSize', 'createdAt'],
+      select: ['id', 'fileName', 'fileSize', 'pageCount', 'createdAt'],
       where: { id: In(resumeIds), user: { id: userId } },
     });
   }

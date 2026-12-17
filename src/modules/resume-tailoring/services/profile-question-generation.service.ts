@@ -1,27 +1,31 @@
 import { aiModel } from '../../../shared/constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import {
-  TailoringQuestion,
-  TailoringQuestionSource,
-} from '../../../database/entities/tailoring-session.entity';
 import { PromptService } from '../../../shared/services/prompt.service';
 import { OpenAIService } from '../../../shared/modules/external/services/open_ai.service';
 import { Experience } from '../interfaces/resume-extracted-keywords.interface';
 import { BulletContext } from '../interfaces/bullet-context.interface';
 import {
   AIQuestionFromLLM,
+  ProfileQuestionGenerationOutcome,
   ResolvedProfileQuestion,
 } from '../interfaces/profile-question.interface';
+import { ProfileQuestionsStatus } from '../enums/profile-questions-status.enum';
+import { ExtractProfileQuestionsRepository } from '../repositories/extract-profile-questions.repository';
 import { ProfileQuestionSelectionService } from './profile-question-selection.service';
 import {
+  MAX_EXAMPLE_ANSWER_LENGTH,
   MAX_QUESTIONS_TOTAL,
   TEMP_PROFILE_QUESTIONS,
   MAX_TOKENS_PROFILE_QUESTIONS,
 } from '../../../shared/constants/resume-tailoring.constants';
 import { PROFILE_QUESTION_GEN_PROMPT_VERSION } from '../../../shared/constants/prompt-versions.constants';
 import { ProfileQuestionJsonSchema } from '../types/profile-question.json-schema';
+
+/** Trimmed sample answer, cut to the placeholder length; null when empty. */
+const toExampleAnswer = (text: string | undefined): string | null => {
+  const trimmed = (text ?? '').trim();
+  return trimmed ? trimmed.slice(0, MAX_EXAMPLE_ANSWER_LENGTH) : null;
+};
 
 /**
  * Profile Question Generation Service
@@ -41,62 +45,71 @@ export class ProfileQuestionGenerationService {
   private readonly logger = new Logger(ProfileQuestionGenerationService.name);
 
   constructor(
-    @InjectRepository(TailoringQuestion)
-    private readonly tailoringQuestionRepository: Repository<TailoringQuestion>,
+    private readonly questionStore: ExtractProfileQuestionsRepository,
     private readonly profileQuestionSelectionService: ProfileQuestionSelectionService,
     private readonly promptService: PromptService,
     private readonly openAIService: OpenAIService,
   ) {}
 
   /**
-   * Generate questions for selected bullets and save as profile questions.
-   * Returns the number of questions saved. Does not throw; returns 0 on failure.
+   * Generates the questions of one read and records the outcome on the
+   * extract (O7): `none_needed` when no bullet is worth a question, `failed`
+   * when the AI call fails or returns nothing usable, `ok` once saved.
+   * Never throws; nothing is written when the extract is no longer active.
    */
-  async generateAndSaveProfileQuestions(
+  async generateForExtract(
     userId: string,
     extractedResumeContentId: string,
     structuredContent: { experience?: Experience[] },
-  ): Promise<number> {
-    if (!userId || !extractedResumeContentId) {
-      this.logger.warn(
-        'generateAndSaveProfileQuestions called with missing userId or extractedResumeContentId — skipping',
-      );
-      return 0;
-    }
-    const experiences = structuredContent.experience ?? [];
-    if (experiences.length === 0) return 0;
-
-    // Relevance-weighted selection — returns flat list sorted by questionValue desc.
-    // JD keywords are unavailable at extraction time, so scoring uses visibility-only.
+  ): Promise<ProfileQuestionGenerationOutcome> {
     const bulletContexts =
       this.profileQuestionSelectionService.selectBulletContextsForQuestions(
-        experiences,
+        structuredContent?.experience ?? [],
       );
-    if (bulletContexts.length === 0) return 0;
+    if (bulletContexts.length === 0) {
+      return this.questionStore.saveOutcome(
+        userId,
+        extractedResumeContentId,
+        ProfileQuestionsStatus.NONE_NEEDED,
+        [],
+      );
+    }
 
-    const aiQuestions = await this.generateQuestionsWithAI(bulletContexts);
-    if (aiQuestions.length === 0) return 0;
-
-    const merged = this.mergeAIQuestionsWithBulletContexts(
-      aiQuestions,
+    const questions = await this.generateQuestions(
       bulletContexts,
+      extractedResumeContentId,
     );
-    const toSave = merged.slice(0, MAX_QUESTIONS_TOTAL);
-    await this.persistProfileQuestions(
+    const outcome = await this.questionStore.saveOutcome(
       userId,
       extractedResumeContentId,
-      toSave,
+      questions.length > 0
+        ? ProfileQuestionsStatus.OK
+        : ProfileQuestionsStatus.FAILED,
+      questions,
     );
-
     this.logger.log(
-      `Profile questions ready: userId=${userId}, questionsTotal=${toSave.length}, processingId=${extractedResumeContentId}`,
-      {
-        userId,
-        questionsTotal: toSave.length,
-        processingId: extractedResumeContentId,
-      },
+      `Profile questions of extract ${extractedResumeContentId}: ${outcome.status}, ${outcome.questionsTotal} saved${outcome.isSuperseded ? ' (superseded, nothing written)' : ''}`,
     );
-    return toSave.length;
+    return outcome;
+  }
+
+  /** Relevance-weighted bullets, then the AI's text; [] when the call fails. */
+  private async generateQuestions(
+    bulletContexts: BulletContext[],
+    extractId: string,
+  ): Promise<ResolvedProfileQuestion[]> {
+    try {
+      const aiQuestions = await this.generateQuestionsWithAI(bulletContexts);
+      return this.mergeAIQuestionsWithBulletContexts(
+        aiQuestions,
+        bulletContexts,
+      ).slice(0, MAX_QUESTIONS_TOTAL);
+    } catch (error) {
+      this.logger.error(
+        `Question generation failed for extract ${extractId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+      return [];
+    }
   }
 
   /**
@@ -123,6 +136,7 @@ export class ProfileQuestionGenerationService {
         originalBulletPoint: ctx.originalBulletPoint,
         questionText: q.questionText,
         questionCategory: q.questionCategory,
+        exampleAnswer: toExampleAnswer(q.exampleAnswer),
       });
     }
 
@@ -165,31 +179,6 @@ export class ProfileQuestionGenerationService {
     } catch {
       this.logger.warn('Profile question generation returned invalid JSON');
       return [];
-    }
-  }
-
-  private async persistProfileQuestions(
-    userId: string,
-    extractedResumeContentId: string,
-    questions: ResolvedProfileQuestion[],
-  ): Promise<void> {
-    const entities = questions.map((q, orderIndex) =>
-      this.tailoringQuestionRepository.create({
-        userId,
-        extractedResumeContentId,
-        source: 'profile' as TailoringQuestionSource,
-        workExperienceIndex: q.workExperienceIndex,
-        bulletPointIndex: q.bulletPointIndex,
-        originalBulletPoint: q.originalBulletPoint,
-        questionText: q.questionText,
-        questionCategory: q.questionCategory,
-        orderIndex,
-        isAnswered: false,
-      }),
-    );
-
-    if (entities.length > 0) {
-      await this.tailoringQuestionRepository.save(entities);
     }
   }
 }

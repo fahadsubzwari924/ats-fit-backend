@@ -57,8 +57,14 @@ export class ActiveProfileQuestionsService {
   ): ProfileQuestionCompletion {
     const questionsTotal = questions.length;
     const questionsAnswered = questions.filter((q) => q.isAnswered).length;
+    const questionsSkipped = questions.filter((q) => q.isSkipped).length;
     const profileCompleteness =
       questionsTotal > 0 ? questionsAnswered / questionsTotal : 1.0;
-    return { questionsTotal, questionsAnswered, profileCompleteness };
+    return {
+      questionsTotal,
+      questionsAnswered,
+      questionsSkipped,
+      profileCompleteness,
+    };
   }
 }

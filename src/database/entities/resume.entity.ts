@@ -29,6 +29,14 @@ export class Resume {
   @Column({ default: true })
   isActive: boolean;
 
+  /** SHA-256 of the file bytes (R3); null for files uploaded before. */
+  @Column({ name: 'content_hash', type: 'varchar', length: 64, nullable: true })
+  contentHash: string | null;
+
+  /** Pages of the PDF (R4); null when unknown or uploaded before. */
+  @Column({ name: 'page_count', type: 'int', nullable: true })
+  pageCount: number | null;
+
   @Column({
     name: 'archived_at',
     type: 'timestamptz',

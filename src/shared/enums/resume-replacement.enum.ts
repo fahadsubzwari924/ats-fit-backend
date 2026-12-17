@@ -7,6 +7,8 @@ export enum ResumeReplacementKind {
   ONBOARDING_CHANGE = 'onboarding_change',
   /** POST /users/processed-resumes/:id/retry (capped per UTC day). */
   READING_RETRY = 'reading_retry',
+  /** POST /resume-tailoring/profile-questions/regenerate (capped per UTC day). */
+  QUESTIONS_REGENERATE = 'questions_regenerate',
 }
 
 export enum ResumeReplacementErrorCode {

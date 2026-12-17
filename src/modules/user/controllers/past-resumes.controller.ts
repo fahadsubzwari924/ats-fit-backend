@@ -38,7 +38,7 @@ export class PastResumesController {
   @ApiOperation({
     summary: 'List archived resumes, newest archived first',
     description:
-      'items[]: extractId (use as archivedExtractId to restore), fileName, uploadedAt, archivedAt, restorableUntil, canRestore, deletesAt, fileSize, canDownload (file stored: use GET :extractId/download), pageCount (null: not stored yet), questionsAnswered, questionsTotal',
+      'items[]: extractId (use as archivedExtractId to restore), fileName, uploadedAt, archivedAt, restorableUntil, canRestore, deletesAt, fileSize, canDownload (file stored: use GET :extractId/download), pageCount (null for files uploaded before page counts were stored), questionsAnswered, questionsTotal',
   })
   @ApiResponse({ status: 200, description: '{ items: PastResume[] }' })
   listPastResumes(

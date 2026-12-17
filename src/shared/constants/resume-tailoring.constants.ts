@@ -79,6 +79,12 @@ export const MIN_QUESTION_VALUE = 0.35;
 /** Maximum questions generated across all experiences. */
 export const MAX_QUESTIONS_TOTAL = 9;
 
+/** Longest sample answer kept for an input placeholder (O7). */
+export const MAX_EXAMPLE_ANSWER_LENGTH = 120;
+
+/** Question regenerations allowed per user per UTC day after a failure (O7). */
+export const PROFILE_QUESTIONS_REGENERATE_DAILY_LIMIT = 3;
+
 /** Per-job question budget by experience rank (index 0 = most recent). */
 export const QUESTION_BUDGET_PER_RANK = [3, 2, 2, 1, 1] as const;
 

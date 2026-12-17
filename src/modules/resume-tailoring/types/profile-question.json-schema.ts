@@ -8,13 +8,14 @@ export const ProfileQuestionJsonSchema: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['questionText', 'questionCategory'],
+        required: ['questionText', 'questionCategory', 'exampleAnswer'],
         properties: {
           questionText: { type: 'string' },
           questionCategory: {
             type: 'string',
             enum: ['metrics', 'impact', 'scope', 'technology', 'outcome'],
           },
+          exampleAnswer: { type: 'string' },
         },
       },
     },

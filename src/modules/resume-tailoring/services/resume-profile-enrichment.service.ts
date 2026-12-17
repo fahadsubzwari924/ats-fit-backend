@@ -28,6 +28,7 @@ import { get } from 'lodash';
 import { ClaudeResponse } from '../../../shared/modules/external/interfaces';
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
 import {
+  EnrichedProfileFields,
   ResumeProfileStatusResponse,
   ProcessingStatus,
   TailoringMode,
@@ -99,7 +100,7 @@ export class ResumeProfileEnrichmentService {
    * (low input/output tokens, runs on Haiku 3.5). The merge into the full resume structure
    * is handled here in TypeScript, following Single Responsibility Principle.
    */
-  async enrichProfile(userId: string): Promise<EnrichedResumeProfile> {
+  async enrichProfile(userId: string): Promise<EnrichedResumeProfile | null> {
     const { activeExtract: extracted, questions: profileQuestions } =
       await this.activeProfileQuestions.findForActiveResume(userId);
     if (profileQuestions.length === 0) {
@@ -113,7 +114,7 @@ export class ResumeProfileEnrichmentService {
     const originalContent = extracted.structuredContent;
 
     // Only questions with non-empty text responses contribute to enrichment.
-    // Skipped questions (isAnswered=true, userResponse=null) are excluded.
+    // Skipped questions (isSkipped, no text) are excluded.
     const questionsAndResponses: QnRItem[] = profileQuestions
       .filter((q) => q.isAnswered && q.userResponse?.trim())
       .map((q) => ({
@@ -179,41 +180,60 @@ export class ResumeProfileEnrichmentService {
       profileCompleteness,
     } = this.activeProfileQuestions.summarizeCompletion(profileQuestions);
 
-    const existing = await this.enrichedProfileRepository.findOne({
-      where: { userId, extractedResumeContentId },
-    });
-
-    if (existing) {
-      existing.enrichedContent = enrichedContent;
-      existing.originalContent = originalContent;
-      existing.profileCompleteness = profileCompleteness;
-      existing.questionsTotal = totalCount;
-      existing.questionsAnswered = answeredCount;
-      existing.version += 1;
-      existing.lastEnrichedAt = new Date();
-      await this.enrichedProfileRepository.save(existing);
-      this.logger.log(
-        `Updated EnrichedResumeProfile ${existing.id} for user ${userId}`,
-      );
-      return existing;
-    }
-
-    const created = this.enrichedProfileRepository.create({
-      userId,
-      extractedResumeContentId,
+    return this.saveForActiveExtract(userId, extractedResumeContentId, {
       enrichedContent,
       originalContent,
       profileCompleteness,
       questionsTotal: totalCount,
       questionsAnswered: answeredCount,
-      version: 1,
-      lastEnrichedAt: new Date(),
     });
-    await this.enrichedProfileRepository.save(created);
-    this.logger.log(
-      `Created EnrichedResumeProfile ${created.id} for user ${userId}`,
+  }
+
+  /**
+   * Saves the enriched profile only while its extract is still the active
+   * one (R3). The extract row is locked, so a replace or onboarding file
+   * change that happened during the AI call leaves nothing written (null).
+   */
+  private saveForActiveExtract(
+    userId: string,
+    extractedResumeContentId: string,
+    enrichment: EnrichedProfileFields,
+  ): Promise<EnrichedResumeProfile | null> {
+    return this.enrichedProfileRepository.manager.transaction(
+      async (manager) => {
+        const activeExtract = await manager.findOne(ExtractedResumeContent, {
+          select: ['id'],
+          where: { id: extractedResumeContentId, userId, isActive: true },
+          lock: { mode: 'pessimistic_read' },
+        });
+        if (!activeExtract) {
+          this.logger.log(
+            `Extract ${extractedResumeContentId} is no longer active; enrichment not saved`,
+          );
+          return null;
+        }
+
+        const existing = await manager.findOne(EnrichedResumeProfile, {
+          where: { userId, extractedResumeContentId },
+        });
+        const profile =
+          existing ??
+          manager.create(EnrichedResumeProfile, {
+            userId,
+            extractedResumeContentId,
+            version: 0,
+          });
+        Object.assign(profile, enrichment, {
+          version: profile.version + 1,
+          lastEnrichedAt: new Date(),
+        });
+        const saved = await manager.save(EnrichedResumeProfile, profile);
+        this.logger.log(
+          `Saved EnrichedResumeProfile ${saved.id} v${saved.version} for user ${userId}`,
+        );
+        return saved;
+      },
     );
-    return created;
   }
 
   /**
@@ -443,6 +463,8 @@ export class ResumeProfileEnrichmentService {
         processingStatus: 'none',
         questionsTotal: 0,
         questionsAnswered: 0,
+        questionsSkipped: 0,
+        questionsStatus: null,
         profileCompleteness: 0,
         enrichedProfileId: null,
         tailoringMode: 'none',
@@ -456,8 +478,12 @@ export class ResumeProfileEnrichmentService {
       userId,
       latestExtracted.id,
     );
-    const { questionsTotal, questionsAnswered, profileCompleteness } =
-      this.activeProfileQuestions.summarizeCompletion(profileQuestions);
+    const {
+      questionsTotal,
+      questionsAnswered,
+      questionsSkipped,
+      profileCompleteness,
+    } = this.activeProfileQuestions.summarizeCompletion(profileQuestions);
 
     const enriched = await this.getProfile(userId, latestExtracted.id);
     const enrichedProfileId = enriched?.id ?? null;
@@ -480,6 +506,8 @@ export class ResumeProfileEnrichmentService {
       processingStatus,
       questionsTotal,
       questionsAnswered,
+      questionsSkipped,
+      questionsStatus: latestExtracted.questionsStatus ?? null,
       profileCompleteness,
       enrichedProfileId,
       tailoringMode,

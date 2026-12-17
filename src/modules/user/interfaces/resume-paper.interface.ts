@@ -7,6 +7,7 @@ import type {
   ResumeReadingFailureReason,
   ResumeReadingStage,
 } from '../../resume-tailoring/enums/resume-reading.enum';
+import type { ProfileQuestionsStatus } from '../../resume-tailoring/enums/profile-questions-status.enum';
 import type {
   ResumeContactLinkLabel,
   ResumeEnrichmentStatus,
@@ -20,7 +21,7 @@ export interface ResumePaperFile {
   extractId: string;
   fileName: string;
   fileSizeBytes: number;
-  /** Not stored yet (R4). */
+  /** Pages of the PDF (R4); null for files uploaded before it was stored. */
   pageCount: number | null;
   uploadedAt: Date;
 }
@@ -30,8 +31,10 @@ export interface ResumePaperBullet {
   index: number;
   text: string;
   questionId: string | null;
-  /** The question was answered or skipped. */
+  /** The question was answered with text. A skip is not an answer (O7). */
   answered: boolean;
+  /** The question was skipped: still on the to-do list. */
+  skipped: boolean;
   /** The user's answer; null when skipped or not answered. */
   answerText: string | null;
   /** Rewritten line once enrichment is done and passed the number check. */
@@ -63,10 +66,12 @@ export interface ResumePaperContact {
   links: ResumePaperContactLink[];
 }
 
+/** Disjoint counts: total = withAnswer + skipped + unanswered. */
 export interface ResumePaperQuestionCounts {
   total: number;
   withAnswer: number;
   skipped: number;
+  /** Neither answered nor skipped. The to-do list is skipped + unanswered. */
   unanswered: number;
 }
 
@@ -92,6 +97,8 @@ export interface ResumePaper extends ResumePaperReading {
   education: Education[];
   certifications: Certification[];
   questions: ResumePaperQuestionCounts;
+  /** Outcome of question generation (O7); null when unknown (older reads). */
+  questionsStatus: ProfileQuestionsStatus | null;
   enrichment: ResumePaperEnrichment;
 }
 

@@ -35,6 +35,10 @@ import { ActiveProfileQuestionsService } from './services/active-profile-questio
 import { ProfileQuestionsService } from './services/profile-questions.service';
 import { ProfileQuestionSelectionService } from './services/profile-question-selection.service';
 import { ProfileQuestionGenerationService } from './services/profile-question-generation.service';
+import { ExtractProfileQuestionsRepository } from './repositories/extract-profile-questions.repository';
+import { ProfileQuestionsRegenerateLimitService } from './services/profile-questions-regenerate-limit.service';
+import { ProfileQuestionsRegenerationService } from './services/profile-questions-regeneration.service';
+import { ResumeReplacementAudit } from '../../database/entities/resume-replacement-audit.entity';
 import { CoverLetterGenerationService } from './services/cover-letter-generation.service';
 import { CoverLetterPdfService } from './services/cover-letter-pdf.service';
 import { CoverLetterController } from './cover-letter/cover-letter.controller';
@@ -93,6 +97,7 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
       EnrichedResumeProfile,
       BatchTailoringRun,
       BatchTailoringJob,
+      ResumeReplacementAudit,
     ]),
     ConfigModule,
     SharedModule,
@@ -138,6 +143,9 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
     // Profile enrichment & profile questions
     ProfileQuestionSelectionService,
     ProfileQuestionGenerationService,
+    ExtractProfileQuestionsRepository,
+    ProfileQuestionsRegenerateLimitService,
+    ProfileQuestionsRegenerationService,
     ResumeProfileEnrichmentService,
     ActiveProfileQuestionsService,
     ProfileQuestionsService,

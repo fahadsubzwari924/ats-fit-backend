@@ -23,6 +23,7 @@ import {
   OnboardingResumeSwap,
 } from '../interfaces/onboarding-resume.interface';
 import { onboardingChangesOf } from '../utils/onboarding-changes.util';
+import { assertDifferentResumeFile } from '../policies/different-resume-file.policy';
 
 const LIMIT = RESUME_REPLACEMENT.ONBOARDING_CHANGE_LIMIT;
 
@@ -40,8 +41,8 @@ export class OnboardingResumeSwapService {
   ) {}
 
   /** Read-only check before uploading, so a refused change stores nothing. */
-  async assertCanUpload(userId: string): Promise<void> {
-    await this.checkLimits(this.dataSource.manager, userId, false);
+  async assertCanUpload(userId: string, contentHash: string): Promise<void> {
+    await this.checkLimits(this.dataSource.manager, userId, false, contentHash);
   }
 
   /** Under a lock on the user row, so the change count is exact. */
@@ -55,6 +56,7 @@ export class OnboardingResumeSwapService {
         manager,
         userId,
         true,
+        file.contentHash,
       );
       const previousFileIds = files.map((previous) => previous.id);
       const previousExtractIds = extracts.map((previous) => previous.id);
@@ -148,6 +150,7 @@ export class OnboardingResumeSwapService {
     manager: EntityManager,
     userId: string,
     lock: boolean,
+    contentHash: string,
   ): Promise<OnboardingCurrentResume> {
     const user = await manager.findOne(User, {
       where: { id: userId },
@@ -174,6 +177,7 @@ export class OnboardingResumeSwapService {
       where: { userId, isActive: true },
       select: ['id'],
     });
+    assertDifferentResumeFile(files, contentHash);
     const isChange = files.length > 0 || extracts.length > 0;
     const used = await this.auditRepo.countSucceededByKind(
       userId,
