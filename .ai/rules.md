@@ -86,7 +86,7 @@
 1. Do not add global mutable singletons for domain state
 2. Do not catch errors without handling or rethrow with context
 3. Do not commit secrets, tokens, or `.env*` contents
-4. Do not skip tests for new behavior unless explicitly out of scope
+4. Do not write, add or update tests (unit, integration or any other kind) unless the owner explicitly asks for them
 5. Do not widen public API surface without a documented need
 6. Do not mix formatting-only changes with functional changes
 7. Do not depend on unspecified order where the domain requires stability
