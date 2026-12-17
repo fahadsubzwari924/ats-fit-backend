@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PaymentHistory } from '../../../database/entities/payment-history.entity';
+import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { SubscriptionPlan, User } from '../../../database/entities';
 import { PaymentStatus, PaymentType, Currency } from '../enums/payment.enum';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
@@ -108,7 +109,10 @@ export class PaymentHistoryService {
       );
     }
 
-    const { amount, currency } = this.resolveAmountAndCurrency(plan, event);
+    const { amount, currency } = await this.resolveAmountAndCurrency(
+      plan,
+      event,
+    );
     const status = EVENT_TYPE_TO_STATUS[event.type];
     const paymentType = EVENT_TYPE_TO_PAYMENT_TYPE[event.type];
     const metadata = this.buildAuditMetadata(event, user);
@@ -188,17 +192,34 @@ export class PaymentHistoryService {
    * S6: the amount the payload says was charged (or refunded / disputed),
    * converted from cents, so founding-rate and discounted prices show as
    * paid. Events without one (`past_due`, `unpaid`, cancel/update events)
-   * fall back to the plan's list price. Creem stays authoritative for tax
-   * and disputes; this is not a ledger.
+   * use the subscription's last charged amount (kept up to date from paid
+   * webhooks), then the plan's list price. Creem stays authoritative for
+   * tax and disputes; this is not a ledger.
    */
-  private resolveAmountAndCurrency(
+  private async resolveAmountAndCurrency(
     plan: SubscriptionPlan | null,
     event: NormalizedWebhookEvent,
-  ): { amount: number; currency: string } {
+  ): Promise<{ amount: number; currency: string }> {
     if (event.amountCents !== undefined && event.currency) {
       return {
         amount: event.amountCents / CENTS_PER_UNIT,
         currency: event.currency,
+      };
+    }
+    const subscription = event.gatewaySubscriptionId
+      ? await this.paymentHistoryRepository.manager
+          .getRepository(UserSubscription)
+          .findOne({
+            select: { id: true, amount: true, currency: true },
+            where: {
+              payment_gateway_subscription_id: event.gatewaySubscriptionId,
+            },
+          })
+      : null;
+    if (subscription) {
+      return {
+        amount: Number(subscription.amount),
+        currency: subscription.currency,
       };
     }
     if (!plan) {

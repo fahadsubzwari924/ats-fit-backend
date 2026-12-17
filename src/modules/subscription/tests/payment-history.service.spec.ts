@@ -20,6 +20,7 @@ import { DataSource, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { PaymentHistoryService } from '../services/payment-history.service';
 import { PaymentHistory } from '../../../database/entities/payment-history.entity';
+import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { SubscriptionPlan } from '../../../database/entities/subscription-plan.entity';
 import { User } from '../../../database/entities/user.entity';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
@@ -187,6 +188,36 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
 
     expect(Number(result.row.amount)).toBe(9.6);
     expect(result.row.currency).toBe('EUR');
+  });
+
+  it("without a payload amount, a failure records the subscription's last charged amount", async () => {
+    const subscriptions = dataSource.getRepository(UserSubscription);
+    const subscription = await subscriptions.save({
+      payment_gateway_subscription_id: `test-sub-${randomUUID()}`,
+      subscription_plan_id: testPlan.id,
+      user_id: testUser.id,
+      status: SubscriptionStatus.ACTIVE,
+      amount: 9.6,
+      currency: 'USD',
+      ends_at: new Date('2027-01-01T00:00:00.000Z'),
+      is_active: true,
+    });
+
+    try {
+      const result = await service.claimPaymentEvent(
+        baseEvent({
+          type: PaymentEventType.SUBSCRIPTION_PAYMENT_FAILED,
+          rawType: 'subscription.past_due',
+          gatewaySubscriptionId: subscription.payment_gateway_subscription_id,
+        }),
+        testUser,
+        testPlan,
+      );
+
+      expect(Number(result.row.amount)).toBe(9.6);
+    } finally {
+      await subscriptions.delete({ id: subscription.id });
+    }
   });
 
   it('falls back to the plan price when the payload has no amount', async () => {
