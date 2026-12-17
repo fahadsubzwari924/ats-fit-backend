@@ -16,6 +16,7 @@ import { SubscriptionPlan } from '../../database/entities/subscription-plan.enti
 import { PaymentHistory } from '../../database/entities/payment-history.entity';
 import { PAYMENT_GATEWAY_TOKEN } from './externals/interfaces/payment-gateway.interface';
 import { PaymentHistoryService } from './services/payment-history.service';
+import { PaymentListService } from './services/payment-list.service';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { PaymentHistoryService } from './services/payment-history.service';
     // Payment Services
     PaymentService,
     PaymentHistoryService,
+    PaymentListService,
     PaymentGatewayFactory,
 
     // Payment Gateway Implementations

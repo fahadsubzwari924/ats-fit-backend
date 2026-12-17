@@ -7,9 +7,11 @@ import { NotFoundException } from '../../../shared/exceptions/custom-http-except
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { resolvePlanSource } from '../../../shared/utils/plan-source.util';
 import { UserService } from '../../user/user.service';
-import { CreemEventType } from '../externals/enums/creem-events.enum';
-import { PaymentStatus } from '../enums/payment.enum';
-import { ChargeOutcome } from '../enums/subscription-overview.enum';
+import {
+  FAILED_CHARGE_EVENT_TYPES,
+  PAYMENT_LIST_EVENT_TYPES,
+  PAYMENT_LIST_OUTCOME_BY_EVENT,
+} from '../constants/payment-list.constants';
 import {
   ChargeRecord,
   SubscriptionOverview,
@@ -20,29 +22,6 @@ import {
   pickCurrentSubscription,
   resolveCheckoutEligibility,
 } from '../utils/subscription-overview.mapper';
-
-/**
- * payment_history has no event-type column yet (S5), and cancel/update
- * events are stored as SUCCESS too, so a charge is recognised by the raw
- * Creem `eventType` kept in the stored payload.
- */
-const CHARGE_EVENT_TYPES: readonly string[] = [
-  CreemEventType.CHECKOUT_COMPLETED,
-  CreemEventType.SUBSCRIPTION_ACTIVE,
-  CreemEventType.SUBSCRIPTION_PAID,
-  CreemEventType.SUBSCRIPTION_PAST_DUE,
-  CreemEventType.REFUND_CREATED,
-];
-const FAILED_CHARGE_EVENT_TYPES: readonly string[] = [
-  CreemEventType.SUBSCRIPTION_PAST_DUE,
-];
-
-const OUTCOME_BY_PAYMENT_STATUS: Partial<Record<PaymentStatus, ChargeOutcome>> =
-  {
-    [PaymentStatus.SUCCESS]: ChargeOutcome.PAID,
-    [PaymentStatus.FAILED]: ChargeOutcome.FAILED,
-    [PaymentStatus.REFUNDED]: ChargeOutcome.REFUNDED,
-  };
 
 /** Builds `GET /subscriptions/me` for the signed-in user only. */
 @Injectable()
@@ -70,7 +49,7 @@ export class SubscriptionOverviewService {
         relations: ['subscription_plan'],
         order: { created_at: 'DESC' },
       }),
-      this.findLatestCharge(userId, CHARGE_EVENT_TYPES),
+      this.findLatestCharge(userId, PAYMENT_LIST_EVENT_TYPES),
       this.findLatestCharge(userId, FAILED_CHARGE_EVENT_TYPES),
     ]);
 
@@ -93,23 +72,34 @@ export class SubscriptionOverviewService {
     });
   }
 
+  /**
+   * Latest row of the given `event_type`s (S5 column). The outcome comes
+   * from the event kind, like the payments list: a charge, a failed charge
+   * or a refund.
+   */
   private async findLatestCharge(
     userId: string,
     eventTypes: readonly string[],
   ): Promise<ChargeRecord | null> {
     const payment = await this.paymentHistoryRepository
       .createQueryBuilder('payment')
-      .select(['payment.id', 'payment.created_at', 'payment.amount'])
-      .addSelect('payment.status')
+      .select([
+        'payment.id',
+        'payment.created_at',
+        'payment.amount',
+        'payment.event_type',
+      ])
       .where('payment.user_id = :userId', { userId })
-      .andWhere(
-        "payment.payment_gateway_response ->> 'eventType' IN (:...eventTypes)",
-        { eventTypes: [...eventTypes] },
-      )
+      .andWhere('payment.event_type IN (:...eventTypes)', {
+        eventTypes: [...eventTypes],
+      })
       .orderBy('payment.created_at', 'DESC')
+      .addOrderBy('payment.id', 'DESC')
       .getOne();
 
-    const outcome = payment && OUTCOME_BY_PAYMENT_STATUS[payment.status];
+    const outcome =
+      payment?.event_type &&
+      PAYMENT_LIST_OUTCOME_BY_EVENT.get(payment.event_type);
     if (!outcome) return null;
 
     return {

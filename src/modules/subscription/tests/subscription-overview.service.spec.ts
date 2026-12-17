@@ -6,7 +6,6 @@ import { PlanSource } from '../../../shared/enums/plan-source.enum';
 import { UserService } from '../../user/user.service';
 import { SubscriptionOverviewService } from '../services/subscription-overview.service';
 import { SubscriptionStatus } from '../enums/subscription-status.enum';
-import { PaymentStatus } from '../enums/payment.enum';
 import {
   ChargeOutcome,
   SubscriptionOverviewStatus,
@@ -78,6 +77,7 @@ describe('SubscriptionOverviewService', () => {
       'where',
       'andWhere',
       'orderBy',
+      'addOrderBy',
     ]) {
       queryBuilder[step] = jest.fn().mockReturnValue(queryBuilder);
     }
@@ -174,13 +174,55 @@ describe('SubscriptionOverviewService', () => {
     queryBuilder.getOne.mockResolvedValue({
       created_at: paidAt,
       amount: '12.00',
-      status: PaymentStatus.SUCCESS,
+      event_type: 'subscription.paid',
     });
 
     expect((await service.getOverview('user-1', now)).lastPayment).toEqual({
       date: paidAt,
       amount: 12,
       status: ChargeOutcome.PAID,
+    });
+  });
+
+  it('finds charges by the event_type column, not the stored gateway JSON', async () => {
+    givenUser({});
+
+    await service.getOverview('user-1', now);
+
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'payment.event_type IN (:...eventTypes)',
+      {
+        eventTypes: [
+          'subscription.paid',
+          'subscription.past_due',
+          'refund.created',
+        ],
+      },
+    );
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'payment.event_type IN (:...eventTypes)',
+      { eventTypes: ['subscription.past_due'] },
+    );
+  });
+
+  it('past_due shows paymentFailed from the latest failed charge row', async () => {
+    givenUser({});
+    subscriptionRepo.find.mockResolvedValue([
+      Object.assign(activeRow('user-1'), {
+        status: SubscriptionStatus.PAST_DUE,
+      }),
+    ]);
+    const failedAt = new Date('2026-12-15T09:00:00Z');
+    queryBuilder.getOne.mockResolvedValue({
+      created_at: failedAt,
+      amount: '9.60',
+      event_type: 'subscription.past_due',
+    });
+
+    expect(await service.getOverview('user-1', now)).toMatchObject({
+      status: SubscriptionOverviewStatus.PAST_DUE,
+      paymentFailed: { amount: 9.6, date: failedAt },
+      lastPayment: { status: ChargeOutcome.FAILED },
     });
   });
 
