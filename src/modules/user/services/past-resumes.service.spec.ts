@@ -106,6 +106,7 @@ describe('PastResumesService', () => {
         fileName: 'Alex CV.pdf',
         uploadedAt: daysAgo(40),
         fileSize: 52_000,
+        canDownload: true,
         pageCount: null,
         questionsAnswered: 3,
         questionsTotal: 5,
@@ -123,6 +124,7 @@ describe('PastResumesService', () => {
         fileName: 'cv.pdf',
         uploadedAt: daysAgo(9),
         fileSize: null,
+        canDownload: false,
         questionsAnswered: 0,
         questionsTotal: 0,
       });

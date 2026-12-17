@@ -110,6 +110,7 @@ export class PastResumesService {
       deletesAt: addDays(archivedAt, RESUME_REPLACEMENT.ARCHIVE_RETENTION_DAYS),
       fileSize:
         file?.fileSize ?? (extract.fileSize > 0 ? extract.fileSize : null),
+      canDownload: !!file,
       pageCount: null,
       questionsAnswered: questions.answered,
       questionsTotal: questions.total,
