@@ -66,6 +66,10 @@ import { PromptVariantResolverService } from './services/prompt-variant-resolver
 import { KeywordMatchScoringService } from './services/keyword-match-scoring.service';
 import { MatchScoreClassifierService } from './services/match-score-classifier.service';
 
+import { ResumeReadingProgressService } from './services/resume-reading-progress.service';
+import { ResumeTextReaderService } from './services/resume-text-reader.service';
+import { ResumeOwnerNameService } from './services/resume-owner-name.service';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -131,6 +135,9 @@ import { MatchScoreClassifierService } from './services/match-score-classifier.s
     CoverLetterGenerationService,
     CoverLetterPdfService,
     ResumeExtractionProcessor,
+    ResumeReadingProgressService,
+    ResumeTextReaderService,
+    ResumeOwnerNameService,
     ResumeProfileEnrichmentProcessor,
     ChangesDiffProcessor,
     ChangesDiffComputationService,
@@ -167,6 +174,8 @@ import { MatchScoreClassifierService } from './services/match-score-classifier.s
     ResumeGenerationOrchestratorService,
     ResumeQueueService,
     ResumeProfileEnrichmentService,
+    ResumeReadingProgressService,
+    ActiveProfileQuestionsService,
     PromptVariantResolverService,
     KeywordMatchScoringService,
   ],

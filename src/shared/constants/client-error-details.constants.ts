@@ -1,0 +1,15 @@
+import { ERROR_CODES } from './error-codes';
+import { ResumeReplacementErrorCode } from '../enums/resume-replacement.enum';
+
+/**
+ * Error codes whose `details` are sent to the client. Opt-in on purpose:
+ * many internal throw sites (email, S3, AI) put config, recipients or raw
+ * errors in `details`, which must never leave the server. Add a code here
+ * only when its details hold the user's own limits or dates.
+ */
+export const ERROR_CODES_WITH_CLIENT_DETAILS: ReadonlySet<string> = new Set([
+  ERROR_CODES.RATE_LIMIT_EXCEEDED,
+  ResumeReplacementErrorCode.REPLACEMENT_QUOTA_EXCEEDED,
+  ResumeReplacementErrorCode.ONBOARDING_RESUME_CHANGE_LIMIT_REACHED,
+  ResumeReplacementErrorCode.RESUME_READING_RETRY_LIMIT_REACHED,
+]);

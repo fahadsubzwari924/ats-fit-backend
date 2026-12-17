@@ -4,6 +4,7 @@
  * Defines types for profile-level Q&A and enriched resume profile status
  * used by GET /users/resume-profile-status and profile-questions endpoints.
  */
+import { ResumeReadingProgress } from './resume-reading.interface';
 
 export type TailoringMode = 'none' | 'standard' | 'enhanced' | 'precision';
 
@@ -14,7 +15,8 @@ export type ProcessingStatus =
   | 'completed'
   | 'failed';
 
-export interface ResumeProfileStatusResponse {
+/** Counts and mode, plus the reading progress of the active resume (O3). */
+export interface ResumeProfileStatusResponse extends ResumeReadingProgress {
   hasResume: boolean;
   processingStatus: ProcessingStatus;
   questionsTotal: number;

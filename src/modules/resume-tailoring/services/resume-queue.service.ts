@@ -23,6 +23,7 @@ import {
   PENDING_ENRICHMENT_JOB_STATES,
   profileEnrichmentJobId,
 } from '../constants/profile-enrichment-queue.constants';
+import { RESUME_EXTRACTION_JOB_OPTIONS } from '../constants/resume-reading.constants';
 
 /**
  * Resume Queue Service
@@ -120,15 +121,7 @@ export class ResumeQueueService {
           fileSize: savedRecord.fileSize,
           resumeId: savedRecord.id,
         },
-        {
-          priority: 1,
-          delay: 0,
-          attempts: 3,
-          backoff: {
-            type: 'exponential',
-            delay: 2000,
-          },
-        },
+        RESUME_EXTRACTION_JOB_OPTIONS,
       );
     } catch (enqueueError) {
       await this.discardUnqueuedExtraction(
@@ -150,6 +143,23 @@ export class ResumeQueueService {
     );
 
     return savedRecord;
+  }
+
+  /**
+   * Queues another read of an existing extract (manual retry of a failed
+   * read). The caller resets the queue message first.
+   */
+  async requeueResumeExtraction(
+    jobData: ResumeExtractionJobData,
+  ): Promise<void> {
+    const job = await this.resumeProcessingQueue.add(
+      'extract_resume_content',
+      jobData,
+      RESUME_EXTRACTION_JOB_OPTIONS,
+    );
+    this.logger.log(
+      `Re-queued resume extraction ${jobData.resumeId} as job ${job.id}`,
+    );
   }
 
   private async discardUnqueuedExtraction(

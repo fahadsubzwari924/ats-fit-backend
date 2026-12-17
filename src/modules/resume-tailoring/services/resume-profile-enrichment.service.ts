@@ -43,6 +43,11 @@ import {
   listExperienceBullets,
   replaceExperienceBullet,
 } from '../utils/experience-bullets.util';
+import { rewriteKeepsToKnownNumbers } from '../utils/rewrite-number-check.util';
+import {
+  NO_READING_PROGRESS,
+  toResumeReadingProgress,
+} from '../mappers/resume-reading-progress.mapper';
 
 interface DeltaBullet {
   index: number;
@@ -264,7 +269,9 @@ export class ResumeProfileEnrichmentService {
    * Each rewrite is paired with its question by the 1-based `index` Claude
    * returns. The question's bulletPointIndex points into the de-duplicated
    * responsibilities + achievements list (same order as question selection),
-   * so the bullet is replaced wherever it appears.
+   * so the bullet is replaced wherever it appears. A rewrite with a number
+   * found in neither the original bullet nor the answer is dropped, so the
+   * bullet keeps its original text (the UI shows original + answer).
    */
   private mergeEnrichedBullets(
     originalContent: TailoredContent,
@@ -291,6 +298,18 @@ export class ResumeProfileEnrichmentService {
       const originalBullet =
         listExperienceBullets(originalExp)[qr.bulletPointIndex];
       if (originalBullet === undefined) continue;
+
+      if (
+        !rewriteKeepsToKnownNumbers(rewritten.bullet, [
+          originalBullet,
+          qr.userResponse,
+        ])
+      ) {
+        this.logger.warn(
+          `Keeping the original bullet: rewrite ${rewritten.index} has a number not in the bullet or the answer`,
+        );
+        continue;
+      }
 
       replaceExperienceBullet(mergedExp, originalBullet, rewritten.bullet);
     }
@@ -419,6 +438,7 @@ export class ResumeProfileEnrichmentService {
 
     if (!latestExtracted) {
       return {
+        ...NO_READING_PROGRESS,
         hasResume: false,
         processingStatus: 'none',
         questionsTotal: 0,
@@ -452,6 +472,10 @@ export class ResumeProfileEnrichmentService {
     }
 
     return {
+      ...toResumeReadingProgress(
+        latestExtracted.id,
+        latestExtracted.queueMessage,
+      ),
       hasResume: true,
       processingStatus,
       questionsTotal,

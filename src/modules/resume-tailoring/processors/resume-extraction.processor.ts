@@ -1,160 +1,168 @@
 import { Process, Processor } from '@nestjs/bull';
-import { Logger, OnModuleInit } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
-import { QueueMessage } from '../../../database/entities/queue-message.entity';
-import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
-import { ResumeService } from '../services/resume.service';
 import { ProfileQuestionGenerationService } from '../services/profile-question-generation.service';
 import { ResumeExtractionJobData } from '../interfaces/resume-extraction.interface';
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
 import { isFinalBullAttempt } from '../../../shared/utils/bull-attempt.util';
+import { ResumeReadingProgressService } from '../services/resume-reading-progress.service';
+import { ResumeTextReaderService } from '../services/resume-text-reader.service';
+import { ResumeOwnerNameService } from '../services/resume-owner-name.service';
+import { ResumeReadingError } from '../exceptions/resume-reading.error';
+import {
+  ResumeReadingFailureReason,
+  ResumeReadingStage,
+} from '../enums/resume-reading.enum';
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : 'Unknown error';
 
 /**
- * Resume Extraction Processor
- *
- * Single responsibility: orchestrate the extract_resume_content job.
- * Delegates text extraction, structured extraction, and profile question
- * generation to dedicated services. Follows SRP and clean code.
- *
- * Domain: Resume Tailoring
- * Queue: resume_processing
- * Job Type: extract_resume_content
+ * Reads an uploaded resume (queue `resume_processing`, job
+ * `extract_resume_content`) through named stages (O3):
+ * reading_file → finding_roles → spotting_lines → done.
+ * The text and structure are saved as soon as they exist; questions follow.
+ * A job whose extract was replaced or removed stops without writing (O2).
  */
 @Processor('resume_processing')
-export class ResumeExtractionProcessor implements OnModuleInit {
+export class ResumeExtractionProcessor {
   private readonly logger = new Logger(ResumeExtractionProcessor.name);
 
   constructor(
     @InjectRepository(ExtractedResumeContent)
     private readonly extractedResumeRepository: Repository<ExtractedResumeContent>,
-    @InjectRepository(QueueMessage)
-    private readonly queueMessageRepository: Repository<QueueMessage>,
-    private readonly resumeService: ResumeService,
+    private readonly readingProgress: ResumeReadingProgressService,
+    private readonly textReader: ResumeTextReaderService,
+    private readonly ownerName: ResumeOwnerNameService,
     private readonly profileQuestionGenerationService: ProfileQuestionGenerationService,
-  ) {
-    this.logger.log('ResumeExtractionProcessor constructor called');
-  }
-
-  onModuleInit() {
-    this.logger.log(
-      'ResumeExtractionProcessor initialized and ready to process jobs',
-    );
-  }
+  ) {}
 
   @Process('extract_resume_content')
   async handleResumeExtraction(
     job: Job<ResumeExtractionJobData>,
   ): Promise<void> {
     const { queueMessageId, userId, fileName, s3Url, resumeId } = job.data;
-    const startTime = Date.now();
-
-    this.logger.log(
-      `Starting resume extraction for user ${userId}, file: ${fileName}`,
-      { queueMessageId, resumeId, jobId: job.id },
-    );
+    const startedAt = new Date();
+    this.logger.log(`Reading resume ${resumeId} for user ${userId}`, {
+      queueMessageId,
+      jobId: job.id,
+    });
 
     try {
       this.assertJobData(job.data);
-      await this.updateQueueMessageStatus(
+      if (!(await this.isStillActive(resumeId, userId))) {
+        return this.stopSuperseded(queueMessageId, resumeId);
+      }
+      let timeline = await this.readingProgress.markAttemptStarted(
         queueMessageId,
-        QueueMessageStatus.PROCESSING,
+        startedAt,
       );
-      await job.progress(10);
 
-      const fileBuffer = await this.resumeService.getResumeBufferFromS3(s3Url);
-      const extractedText = await this.resumeService.extractTextFromResume({
-        fieldname: 'resumeFile',
-        originalname: fileName,
-        encoding: '7bit',
-        mimetype: 'application/pdf',
-        buffer: fileBuffer,
-        size: fileBuffer.length,
-        stream: null,
-        destination: '',
-        filename: '',
-        path: '',
-      } as Express.Multer.File);
-      await job.progress(50);
+      const extractedText = await this.textReader.readText(s3Url, fileName);
+      timeline = await this.readingProgress.markStage(
+        queueMessageId,
+        timeline,
+        ResumeReadingStage.FINDING_ROLES,
+      );
 
       const structuredContent =
-        await this.resumeService.extractStructuredContentFromResume(
-          extractedText,
-        );
-      await job.progress(80);
-
-      const processingDuration = Date.now() - startTime;
-
-      const [, questionsTotal] = await Promise.all([
-        this.extractedResumeRepository.update(
-          { id: resumeId },
-          { extractedText, structuredContent },
-        ),
-        this.runProfileQuestionGeneration(userId, resumeId, structuredContent),
-      ]);
-      await job.progress(90);
-
-      await this.updateQueueMessageStatus(
+        await this.textReader.readStructure(extractedText);
+      if (!(await this.isStillActive(resumeId, userId))) {
+        return this.stopSuperseded(queueMessageId, resumeId);
+      }
+      await this.extractedResumeRepository.update(
+        { id: resumeId, userId },
+        { extractedText, structuredContent },
+      );
+      await this.ownerName.fillMissingName(
+        userId,
+        structuredContent?.contactInfo?.name,
+      );
+      timeline = await this.readingProgress.markStage(
         queueMessageId,
-        QueueMessageStatus.COMPLETED,
+        timeline,
+        ResumeReadingStage.SPOTTING_LINES,
+      );
+
+      const questionsTotal = await this.generateQuestions(
+        userId,
+        resumeId,
+        structuredContent,
+      );
+      await this.readingProgress.markCompleted(
+        queueMessageId,
+        timeline,
+        startedAt,
         {
-          processingDurationMs: processingDuration,
-          result: {
-            success: true,
-            resumeId,
-            extractedContentSize: extractedText.length,
-            hasStructuredContent: Object.keys(structuredContent).length > 0,
-            questionsTotal,
-          },
+          success: true,
+          resumeId,
+          extractedContentSize: extractedText.length,
+          hasStructuredContent: Object.keys(structuredContent ?? {}).length > 0,
+          questionsTotal,
         },
       );
-      await job.progress(100);
-
       this.logger.log(
-        `Successfully processed resume ${fileName} for user ${userId} in ${processingDuration}ms`,
-        { queueMessageId, resumeId, processingDurationMs: processingDuration },
+        `Read resume ${resumeId} in ${Date.now() - startedAt.getTime()}ms`,
       );
     } catch (error) {
-      const processingDuration = Date.now() - startTime;
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-
-      this.logger.error(
-        `Failed to process resume ${fileName} for user ${userId}: ${errorMessage}`,
-        {
-          queueMessageId,
-          resumeId,
-          processingDurationMs: processingDuration,
-          error: error instanceof Error ? error.stack : undefined,
-        },
-      );
-
-      // Bull retries non-final attempts; keep the message PROCESSING so the
-      // status never flips FAILED -> PROCESSING between attempts (KB5).
-      if (isFinalBullAttempt(job)) {
-        await this.updateQueueMessageStatus(
-          queueMessageId,
-          QueueMessageStatus.FAILED,
-          {
-            errorDetails: errorMessage,
-            processingDurationMs: processingDuration,
-          },
-        );
-      }
-
+      await this.handleFailure(job, error, startedAt);
       throw error;
     }
   }
 
   /**
-   * Validates job data at the queue boundary. Throws if required fields are missing.
-   * Ensures fail-fast before any async work; caught by handleResumeExtraction try/catch.
-   *
-   * Note: fileSize is not checked here — the extraction reads the size of the
-   * buffer it downloads from S3.
+   * Bull retries non-final attempts, so the message stays PROCESSING then
+   * (KB5). A failure retrying cannot fix (no text, unreadable PDF) ends the
+   * job now.
    */
+  private async handleFailure(
+    job: Job<ResumeExtractionJobData>,
+    error: unknown,
+    startedAt: Date,
+  ): Promise<void> {
+    const { queueMessageId, resumeId } = job.data;
+    const isRetryable =
+      !(error instanceof ResumeReadingError) || error.isRetryable;
+    this.logger.error(`Reading resume ${resumeId} failed: ${errorText(error)}`);
+
+    if (!isRetryable) await job.discard();
+    if (isRetryable && !isFinalBullAttempt(job)) return;
+
+    const reason =
+      error instanceof ResumeReadingError
+        ? error.reason
+        : ResumeReadingFailureReason.EXTRACTION_FAILED;
+    await this.readingProgress.markFinalFailure(
+      queueMessageId,
+      reason,
+      errorText(error),
+      startedAt,
+    );
+  }
+
+  /** The extract still exists and is the user's active one. */
+  private async isStillActive(
+    extractId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const extract = await this.extractedResumeRepository.findOne({
+      where: { id: extractId, userId },
+      select: ['id', 'isActive'],
+    });
+    return !!extract?.isActive;
+  }
+
+  private async stopSuperseded(
+    queueMessageId: string,
+    extractId: string,
+  ): Promise<void> {
+    this.logger.log(`Extract ${extractId} is no longer active; job stopped`);
+    await this.readingProgress.markSuperseded(queueMessageId);
+  }
+
   private assertJobData(data: ResumeExtractionJobData): void {
     const requiredStrings: (keyof ResumeExtractionJobData)[] = [
       'queueMessageId',
@@ -172,99 +180,23 @@ export class ResumeExtractionProcessor implements OnModuleInit {
     }
   }
 
-  /**
-   * Run Step 3 (profile question generation). Non-blocking: on failure
-   * we log and return 0 so the user is not blocked.
-   */
-  private async runProfileQuestionGeneration(
+  /** Question generation never fails the read: 0 questions on error. */
+  private async generateQuestions(
     userId: string,
-    extractedResumeContentId: string,
+    extractId: string,
     structuredContent: TailoredContent,
   ): Promise<number> {
     try {
       return await this.profileQuestionGenerationService.generateAndSaveProfileQuestions(
         userId,
-        extractedResumeContentId,
+        extractId,
         structuredContent,
       );
-    } catch (step3Error) {
-      const errMsg =
-        step3Error instanceof Error ? step3Error.message : String(step3Error);
+    } catch (error) {
       this.logger.error(
-        `Step 3 profile question generation failed for user ${userId}, resume ${extractedResumeContentId}: ${errMsg}`,
-        step3Error instanceof Error ? step3Error.stack : undefined,
+        `Question generation failed for extract ${extractId}: ${errorText(error)}`,
       );
       return 0;
     }
-  }
-
-  private createTempFile(
-    fileName: string,
-    fileBuffer: Buffer,
-    fileSize: number,
-  ): Express.Multer.File {
-    return {
-      fieldname: 'resumeFile',
-      originalname: fileName,
-      encoding: '7bit',
-      mimetype: 'application/pdf',
-      buffer: fileBuffer,
-      size: fileSize,
-      stream: null,
-      destination: '',
-      filename: '',
-      path: '',
-    };
-  }
-
-  private async updateQueueMessageStatus(
-    queueMessageId: string,
-    status: QueueMessageStatus,
-    additionalData?: {
-      result?: Record<string, unknown>;
-      errorDetails?: string;
-      processingDurationMs?: number;
-    },
-  ): Promise<void> {
-    const updateData: Partial<QueueMessage> = { status };
-
-    if (status === QueueMessageStatus.PROCESSING) {
-      updateData.startedAt = new Date();
-    }
-
-    if (
-      status === QueueMessageStatus.COMPLETED ||
-      status === QueueMessageStatus.FAILED
-    ) {
-      updateData.completedAt = new Date();
-      if (additionalData?.processingDurationMs) {
-        updateData.processingDurationMs = additionalData.processingDurationMs;
-      }
-    }
-
-    if (additionalData?.result) {
-      updateData.result = additionalData.result;
-    }
-    if (additionalData?.errorDetails) {
-      updateData.errorDetails = additionalData.errorDetails;
-    }
-
-    await this.queueMessageRepository
-      .createQueryBuilder()
-      .update(QueueMessage)
-      .set({
-        ...updateData,
-        // An attempt begins only when processing starts; completing or failing
-        // that same attempt must not count again.
-        ...(status === QueueMessageStatus.PROCESSING && {
-          attempts: () => 'attempts + 1',
-        }),
-      })
-      .where('id = :id', { id: queueMessageId })
-      .execute();
-
-    this.logger.log(
-      `Updated queue message ${queueMessageId} status to ${status}`,
-    );
   }
 }

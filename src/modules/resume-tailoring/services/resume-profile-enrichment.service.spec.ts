@@ -290,6 +290,7 @@ describe('ResumeProfileEnrichmentService', () => {
       id: string,
       bulletPointIndex: number,
       orderIndex: number,
+      userResponse = 'answer',
     ): TailoringQuestion =>
       ({
         id,
@@ -300,7 +301,7 @@ describe('ResumeProfileEnrichmentService', () => {
         bulletPointIndex,
         originalBulletPoint: 'x',
         questionText: 'q',
-        userResponse: 'answer',
+        userResponse,
         isAnswered: true,
         orderIndex,
       }) as unknown as TailoringQuestion;
@@ -368,7 +369,7 @@ describe('ResumeProfileEnrichmentService', () => {
 
     it('rewrites a bullet that lives in achievements', async () => {
       const enriched = await enrichWith(
-        [answered('q1', 3, 0)],
+        [answered('q1', 3, 0, 'We were 40 teams')],
         [{ index: 1, bullet: 'Won hackathon among 40 teams' }],
       );
 
@@ -380,7 +381,7 @@ describe('ResumeProfileEnrichmentService', () => {
 
     it('pairs rewrites by their returned index, not array position', async () => {
       const enriched = await enrichWith(
-        [answered('q1', 0, 0), answered('q2', 1, 1)],
+        [answered('q1', 0, 0, '30 of them'), answered('q2', 1, 1, '12')],
         [
           { index: 2, bullet: 'Ran on-call for 12 services' },
           { index: 1, bullet: 'Built 30 APIs' },
@@ -396,7 +397,7 @@ describe('ResumeProfileEnrichmentService', () => {
 
     it('rewrites a bullet listed in both responsibilities and achievements everywhere', async () => {
       const enriched = await enrichWith(
-        [answered('q1', 2, 0)],
+        [answered('q1', 2, 0, 'About 3k customers')],
         [{ index: 1, bullet: 'Shipped billing used by 3k customers' }],
       );
 
@@ -406,6 +407,24 @@ describe('ResumeProfileEnrichmentService', () => {
       expect(enriched.experience[0].achievements[0]).toBe(
         'Shipped billing used by 3k customers',
       );
+    });
+    it('drops a rewrite with a number the user never gave (O5)', async () => {
+      const enriched = await enrichWith(
+        [
+          answered('q1', 0, 0, 'Around 30 endpoints'),
+          answered('q2', 1, 1, '12'),
+        ],
+        [
+          { index: 1, bullet: 'Built 30 APIs serving 2,000,000 requests' },
+          { index: 2, bullet: 'Ran on-call for 12 services' },
+        ],
+      );
+
+      expect(enriched.experience[0].responsibilities).toEqual([
+        'Built APIs',
+        'Ran on-call for 12 services',
+        'Shipped billing',
+      ]);
     });
   });
 });

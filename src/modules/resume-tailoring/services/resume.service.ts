@@ -104,12 +104,7 @@ export class ResumeService {
       throw new NotFoundException('User not found', ERROR_CODES.USER_NOT_FOUND);
     }
 
-    // Generate unique file name to avoid conflicts
-    const timestamp = Date.now();
-    const uniqueFileName = `${userId}-${timestamp}-${resumeFile.originalname}`;
-
-    // Upload file to S3
-    const s3Url = await this.uploadToS3(resumeFile, uniqueFileName);
+    const s3Url = await this.storeResumeFile(userId, resumeFile);
 
     // Save resume in the database
     const resume = this.resumeRepository.create({
@@ -121,6 +116,15 @@ export class ResumeService {
     });
 
     return await this.resumeRepository.save(resume);
+  }
+
+  /** Uploads a resume file to S3 under a unique name; returns its URL. */
+  storeResumeFile(
+    userId: string,
+    resumeFile: Express.Multer.File,
+  ): Promise<string> {
+    const uniqueFileName = `${userId}-${Date.now()}-${resumeFile.originalname}`;
+    return this.uploadToS3(resumeFile, uniqueFileName);
   }
 
   async getResumeById(resumeId: string): Promise<Resume | null> {

@@ -7,6 +7,7 @@ import { QueueMessage } from '../../../database/entities/queue-message.entity';
 import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
 import { ResumeProfileEnrichmentService } from '../services/resume-profile-enrichment.service';
 import { ProfileEnrichmentJobData } from '../interfaces/resume-extraction.interface';
+import { isFinalBullAttempt } from '../../../shared/utils/bull-attempt.util';
 
 /**
  * Resume Profile Enrichment Processor
@@ -103,6 +104,10 @@ export class ResumeProfileEnrichmentProcessor implements OnModuleInit {
           error: error instanceof Error ? error.stack : undefined,
         },
       );
+
+      // Bull retries the job (backoff): the message stays PROCESSING so
+      // enrichment.status does not flip to failed between attempts.
+      if (!isFinalBullAttempt(job)) throw error;
 
       await this.updateQueueMessageStatus(
         queueMessageId,

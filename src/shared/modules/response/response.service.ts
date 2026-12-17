@@ -47,6 +47,7 @@ export class ResponseService {
     message: string,
     code: string,
     errors: ErrorDetailDto[] | null = null,
+    details: Record<string, unknown> | null = null,
   ): ApiResponseDto<null> {
     return {
       status: ResponseStatus.ERROR,
@@ -54,6 +55,7 @@ export class ResponseService {
       code,
       data: null,
       errors,
+      ...(details && { details }),
       meta: this.getMeta(),
     };
   }

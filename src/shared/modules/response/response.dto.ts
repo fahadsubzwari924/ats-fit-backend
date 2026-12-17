@@ -50,6 +50,10 @@ export class ApiResponseDto<T = any> {
   @Type(() => ErrorDetailDto)
   errors?: ErrorDetailDto[];
 
+  /** Structured context of an error (limits, dates); only for allowed codes. */
+  @IsOptional()
+  details?: Record<string, unknown>;
+
   @Type(() => MetaDto)
   meta: MetaDto;
 }
