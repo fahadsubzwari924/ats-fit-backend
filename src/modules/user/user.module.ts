@@ -36,6 +36,7 @@ import { AccountProfileService } from './services/account-profile.service';
 import { ResumeReadingController } from './controllers/resume-reading.controller';
 import { OnboardingResumeService } from './services/onboarding-resume.service';
 import { OnboardingResumeReplayService } from './services/onboarding-resume-replay.service';
+import { OnboardingResumeSwapService } from './services/onboarding-resume-swap.service';
 import { ResumeReadingRetryService } from './services/resume-reading-retry.service';
 import { ActiveResumePaperService } from './services/active-resume-paper.service';
 
@@ -83,6 +84,7 @@ import { ActiveResumePaperService } from './services/active-resume-paper.service
     AccountProfileService,
     OnboardingResumeService,
     OnboardingResumeReplayService,
+    OnboardingResumeSwapService,
     ResumeReadingRetryService,
     ActiveResumePaperService,
   ],

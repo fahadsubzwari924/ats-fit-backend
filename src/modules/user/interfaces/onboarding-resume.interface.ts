@@ -1,3 +1,5 @@
+import { Resume } from '../../../database/entities/resume.entity';
+import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
 import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
 import { UploadedResumeResult } from './resume-upload.interface';
 
@@ -19,9 +21,31 @@ export interface OnboardingResumeResult extends UploadedResumeResult {
   onboardingChanges: OnboardingResumeChanges;
 }
 
-/** What the removal transaction did, for the steps after it. */
-export interface OnboardingResumeRemoval {
-  removedFileUrls: string[];
+/** The user's current (active) resume, with the changes already used. */
+export interface OnboardingCurrentResume {
+  files: Resume[];
+  extracts: Pick<ExtractedResumeContent, 'id'>[];
+  isChange: boolean;
+  used: number;
+}
+
+/** The stored new file, before its rows exist. */
+export interface OnboardingNewFile {
+  s3Url: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+}
+
+/**
+ * What the swap transaction did: the new file row is active, the previous
+ * file and extract are set aside (inactive) until the new read is queued.
+ */
+export interface OnboardingResumeSwap {
+  newResumeId: string;
+  previousFileIds: string[];
+  previousFileUrls: string[];
+  previousExtractIds: string[];
   auditId: string;
   changes: OnboardingResumeChanges;
 }

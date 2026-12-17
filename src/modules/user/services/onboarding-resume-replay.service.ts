@@ -8,6 +8,7 @@ import { RESUME_REPLACEMENT } from '../../../shared/constants/resume-replacement
 import { ResumeReplacementKind } from '../../../shared/enums/resume-replacement.enum';
 import { ResumeReplacementAuditRepository } from '../repositories/resume-replacement-audit.repository';
 import { OnboardingResumeResult } from '../interfaces/onboarding-resume.interface';
+import { onboardingChangesOf } from '../utils/onboarding-changes.util';
 
 const ONBOARDING_KINDS: ReadonlyArray<ResumeReplacementKind> = [
   ResumeReplacementKind.ONBOARDING_UPLOAD,
@@ -59,7 +60,6 @@ export class OnboardingResumeReplayService {
     ]);
     if (!file || !extract) return null;
 
-    const limit = RESUME_REPLACEMENT.ONBOARDING_CHANGE_LIMIT;
     return {
       id: file.id,
       fileName: file.fileName,
@@ -68,11 +68,7 @@ export class OnboardingResumeReplayService {
         status: extract.queueMessage?.status ?? QueueMessageStatus.QUEUED,
         message: 'Resume processing initiated',
       },
-      onboardingChanges: {
-        used,
-        limit,
-        remaining: Math.max(limit - used, 0),
-      },
+      onboardingChanges: onboardingChangesOf(used),
     };
   }
 }
