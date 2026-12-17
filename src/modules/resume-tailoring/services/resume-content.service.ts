@@ -228,6 +228,7 @@ export class ResumeContentService implements IResumeContentProvider {
     originalFileName: string;
     fileSize: number;
     fileHash: string;
+    resumeId: string;
   }): Promise<ExtractedResumeContent> {
     const newRecord = this.extractedResumeRepository.create({
       id: data.id,
@@ -236,6 +237,7 @@ export class ResumeContentService implements IResumeContentProvider {
       originalFileName: data.originalFileName,
       fileSize: data.fileSize,
       fileHash: data.fileHash,
+      resumeId: data.resumeId,
       extractedText: '', // Will be populated by the processor
       structuredContent: {} as TailoredContent, // Will be populated by the processor
       usageCount: 0,

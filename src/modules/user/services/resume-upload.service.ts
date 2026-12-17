@@ -34,8 +34,12 @@ export class ResumeUploadService {
     try {
       const extract = await this.resumeQueueService.addResumeProcessingJob(
         userId,
-        resume.fileName,
-        resume.s3Url,
+        {
+          id: resume.id,
+          fileName: resume.fileName,
+          s3Url: resume.s3Url,
+          fileSize: resume.fileSize,
+        },
       );
       return {
         id: resume.id,

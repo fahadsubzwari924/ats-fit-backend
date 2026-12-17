@@ -5,6 +5,16 @@
  */
 
 /**
+ * The uploaded file (`user_resumes` row) an extract is read from.
+ */
+export interface StoredResumeFile {
+  id: string;
+  fileName: string;
+  s3Url: string;
+  fileSize: number;
+}
+
+/**
  * Job data for the resume extraction queue processor
  */
 export interface ResumeExtractionJobData {

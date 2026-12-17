@@ -152,9 +152,8 @@ export class ResumeExtractionProcessor implements OnModuleInit {
    * Validates job data at the queue boundary. Throws if required fields are missing.
    * Ensures fail-fast before any async work; caught by handleResumeExtraction try/catch.
    *
-   * Note: fileSize is intentionally excluded — it is stored as 0 on the record
-   * because the actual file lives in S3. The real size is derived from the
-   * downloaded buffer at processing time.
+   * Note: fileSize is not checked here — the extraction reads the size of the
+   * buffer it downloads from S3.
    */
   private assertJobData(data: ResumeExtractionJobData): void {
     const requiredStrings: (keyof ResumeExtractionJobData)[] = [
