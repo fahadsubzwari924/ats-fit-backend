@@ -18,6 +18,28 @@ describe('buildJobListItem', () => {
     expect(job.activeRun).toBeNull();
   });
 
+  it('shows no fit when the stored check was unavailable', () => {
+    const job = buildJobListItem(
+      jobListRow({ fitScore: 0, fitVerdict: JobRelevanceVerdict.UNAVAILABLE }),
+      undefined,
+      undefined,
+      now,
+    );
+    expect(job.fit).toBeNull();
+  });
+
+  it('an accepted offer with a deadline is not "decide offer"', () => {
+    const offer = (status: ApplicationStatus) =>
+      buildJobListItem(
+        jobListRow({ status, decisionDeadline: day(3) }),
+        undefined,
+        undefined,
+        now,
+      );
+    expect(offer(ApplicationStatus.OFFER_RECEIVED).needsYou).toBe(true);
+    expect(offer(ApplicationStatus.ACCEPTED).needsYou).toBe(false);
+  });
+
   it('maps fit, generation with whole-number match scores and interviews', () => {
     const interviewAt = day(1);
     const job = buildJobListItem(

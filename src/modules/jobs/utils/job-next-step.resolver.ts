@@ -22,8 +22,8 @@ function isInterviewSoon(interviewAt: Date | null, now: Date): boolean {
 
 /**
  * "Needs you" rules in priority order (owner-approved, Q6): run in progress,
- * interview in the next 7 days, follow-up date reached, offer with a decision
- * deadline, Saved job with a tailored resume. Null when none applies.
+ * interview in the next 7 days, follow-up date reached, a new offer (not yet
+ * accepted) with a decision deadline, Saved job with a tailored resume. Null when none applies.
  */
 export function resolveNeedsYouStep(
   context: JobNextStepContext,
@@ -43,7 +43,7 @@ export function resolveNeedsYouStep(
   if (context.followUpDate && context.followUpDate.getTime() <= now.getTime()) {
     return { kind: JobNextStepKind.FOLLOW_UP, dueAt: context.followUpDate };
   }
-  if (context.stage === JobStage.OFFER && context.decisionDeadline) {
+  if (context.isOfferPending && context.decisionDeadline) {
     return {
       kind: JobNextStepKind.DECIDE_OFFER,
       dueAt: context.decisionDeadline,

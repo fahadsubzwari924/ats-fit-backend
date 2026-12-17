@@ -47,7 +47,11 @@ export const INTERVIEW_SUMMARIES_SQL = (scopeSql: string): string => `
   ) ranked
   WHERE ranked.rank = 1`;
 
-/** $1 user id, $2 active run statuses, $3 active job states. */
+/**
+ * $1 user id, $2 active run statuses, $3 active job states, $4 max age in
+ * minutes. `created_at` is a zone-less column defaulting to the database's
+ * now, so it is compared with LOCALTIMESTAMP.
+ */
 export const ACTIVE_RUNS_SQL = (scopeSql: string): string => `
   SELECT DISTINCT ON (bj.job_application_id)
          bj.job_application_id AS "jobApplicationId",
@@ -60,4 +64,5 @@ export const ACTIVE_RUNS_SQL = (scopeSql: string): string => `
      AND ja.user_id = $1${scopeSql}
      AND br.status = ANY($2)
      AND bj.state = ANY($3)
+     AND bj.created_at > LOCALTIMESTAMP - make_interval(mins => $4)
    ORDER BY bj.job_application_id, bj.created_at DESC`;

@@ -1,3 +1,5 @@
+import { ApplicationStatus } from '../../../database/entities/job-application.entity';
+import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
 import { jobStageOf } from '../constants/job-stage.constants';
 import { resolveJobNextStep } from './job-next-step.resolver';
 import type {
@@ -16,6 +18,9 @@ const NO_INTERVIEWS: JobInterviewSummary = { next: null, last: null };
 
 function toFit(row: JobListRow): JobFitSummary | null {
   if (row.fitScore === null || row.fitVerdict === null) return null;
+  // A check that could not run is stored as verdict `unavailable` (score 0);
+  // the list shows no fit rather than a misleading 0.
+  if (row.fitVerdict === JobRelevanceVerdict.UNAVAILABLE) return null;
   return { score: Math.round(row.fitScore), verdict: row.fitVerdict };
 }
 
@@ -57,6 +62,7 @@ export function buildJobListItem(
   const decision = resolveJobNextStep(
     {
       stage,
+      isOfferPending: row.status === ApplicationStatus.OFFER_RECEIVED,
       hasGeneration: latestGeneration !== null,
       hasActiveRun: activeRun !== undefined,
       nextInterviewAt: next?.scheduledAt ?? null,

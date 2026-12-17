@@ -4,6 +4,8 @@ import type { JobNextStep } from './job-list-item.interface';
 /** What the next-step rules need to know about one job. */
 export interface JobNextStepContext {
   stage: JobStage;
+  /** True only for a new offer (offer_received), not an accepted one. */
+  isOfferPending: boolean;
   hasGeneration: boolean;
   hasActiveRun: boolean;
   nextInterviewAt: Date | null;

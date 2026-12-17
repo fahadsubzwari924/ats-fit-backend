@@ -5,6 +5,7 @@ import { JobApplication } from '../../../database/entities/job-application.entit
 import { ResumeGeneration } from '../../../database/entities/resume-generations.entity';
 import {
   ACTIVE_BATCH_JOB_STATES,
+  ACTIVE_RUN_MAX_AGE_MINUTES,
   ACTIVE_BATCH_RUN_STATUSES,
 } from '../constants/job-list.constants';
 import {
@@ -117,6 +118,7 @@ export class JobListRepository {
       userId,
       [...ACTIVE_BATCH_RUN_STATUSES],
       [...ACTIVE_BATCH_JOB_STATES],
+      ACTIVE_RUN_MAX_AGE_MINUTES,
     ];
     const sql = ACTIVE_RUNS_SQL(scopeCondition(scope, params));
     const rows = await this.dataSource.query<JobActiveRunRow[]>(sql, params);

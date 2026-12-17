@@ -12,6 +12,7 @@ describe('resolveJobNextStep', () => {
     overrides: Partial<JobNextStepContext> = {},
   ): JobNextStepContext => ({
     stage: JobStage.APPLIED,
+    isOfferPending: false,
     hasGeneration: false,
     hasActiveRun: false,
     nextInterviewAt: null,
@@ -71,7 +72,11 @@ describe('resolveJobNextStep', () => {
   it('4: an offer with a decision deadline → decide_offer', () => {
     const deadline = hoursFromNow(72);
     const decision = resolveJobNextStep(
-      context({ stage: JobStage.OFFER, decisionDeadline: deadline }),
+      context({
+        stage: JobStage.OFFER,
+        isOfferPending: true,
+        decisionDeadline: deadline,
+      }),
       now,
     );
     expect(decision.needsYou).toBe(true);
@@ -80,8 +85,24 @@ describe('resolveJobNextStep', () => {
       dueAt: deadline,
     });
     expect(
-      resolveJobNextStep(context({ stage: JobStage.OFFER }), now).needsYou,
+      resolveJobNextStep(
+        context({ stage: JobStage.OFFER, isOfferPending: true }),
+        now,
+      ).needsYou,
     ).toBe(false);
+  });
+
+  it('4: an accepted offer with a deadline does not need you', () => {
+    const decision = resolveJobNextStep(
+      context({
+        stage: JobStage.OFFER,
+        isOfferPending: false,
+        decisionDeadline: hoursFromNow(72),
+      }),
+      now,
+    );
+    expect(decision.needsYou).toBe(false);
+    expect(decision.nextStep.kind).toBe(JobNextStepKind.WAITING);
   });
 
   it('5: a Saved job with a tailored resume → apply', () => {
@@ -96,6 +117,7 @@ describe('resolveJobNextStep', () => {
   it('applies the rules in priority order', () => {
     const all = context({
       stage: JobStage.OFFER,
+      isOfferPending: true,
       hasActiveRun: true,
       nextInterviewAt: hoursFromNow(5),
       followUpDate: hoursFromNow(-5),
