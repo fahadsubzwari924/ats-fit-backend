@@ -1,6 +1,13 @@
-import { IsEmail, IsString, IsNotEmpty, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  MinLength,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { normalizeEmailInput } from '../../../shared/utils/email-normalize.util';
+import { blankToUndefined } from '../../../shared/utils/transformers';
 
 export class SignUpDto {
   @IsNotEmpty({ message: 'Please enter your email address.' })
@@ -8,10 +15,12 @@ export class SignUpDto {
   @Transform(({ value }: { value: unknown }) => normalizeEmailInput(value))
   email: string;
 
-  @IsNotEmpty({ message: 'Please enter your full name.' })
+  /** Optional: signup asks only for email and password. Blank counts as no name. */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
   @IsString({ message: 'Full name must be text.' })
   @MinLength(2, { message: 'Full name must be at least 2 characters.' })
-  full_name: string;
+  full_name?: string;
 
   @IsNotEmpty({ message: 'Please enter a password.' })
   @IsString({ message: 'Password must be text.' })

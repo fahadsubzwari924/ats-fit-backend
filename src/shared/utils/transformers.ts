@@ -10,3 +10,10 @@ export function TrimString() {
     })(target, key);
   };
 }
+
+/** Trims strings; an empty or whitespace-only string becomes `undefined`. */
+export function blankToUndefined(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}

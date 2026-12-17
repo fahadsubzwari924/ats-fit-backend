@@ -24,6 +24,8 @@ import {
   matchesEmailIgnoringCase,
   normalizeEmail,
 } from '../../shared/utils/email-normalize.util';
+import { TERMS_VERSION } from '../../shared/constants/terms.constants';
+import { displayNameOrUndefined } from '../../shared/utils/greeting-name.util';
 
 @Injectable()
 export class AuthService {
@@ -56,9 +58,12 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Create and save user
+    // Signing up implies accepting the current terms ("By continuing you agree…").
     const user = this.mapper.toEntity(User, signUpDto, {
       email,
+      full_name: displayNameOrUndefined(signUpDto.full_name) ?? null,
       password: hashedPassword,
+      ...this.termsAcceptedNow(),
     });
     await this.userRepository.save(user);
 
@@ -267,7 +272,7 @@ export class AuthService {
    */
   private async createGoogleUser(
     email: string,
-    name: string,
+    name: string | undefined,
     googlePayload: TokenPayload,
   ): Promise<User> {
     // Generate dummy password (required by database schema)
@@ -276,11 +281,16 @@ export class AuthService {
     // Create user entity
     const user = this.userRepository.create({
       email,
-      full_name: name || googlePayload.given_name, // Use given_name from Google payload if name not provided
+      full_name:
+        displayNameOrUndefined(name) ??
+        displayNameOrUndefined(googlePayload.given_name) ??
+        null,
       password: dummyPassword,
       registration_type: RegistrationType.GOOGLE,
       oauth_provider_data: googlePayload,
       is_active: true,
+      // First Google sign-in creates the account, which accepts the terms.
+      ...this.termsAcceptedNow(),
     });
 
     // Save user to database
@@ -290,6 +300,14 @@ export class AuthService {
     await this.applyBetaFlagIfInvited(savedUser);
 
     return savedUser;
+  }
+
+  /** Terms acceptance recorded on account creation (never on later sign-ins). */
+  private termsAcceptedNow(): Pick<
+    User,
+    'terms_accepted_at' | 'terms_version'
+  > {
+    return { terms_accepted_at: new Date(), terms_version: TERMS_VERSION };
   }
 
   /**
