@@ -24,6 +24,15 @@ export function findUnsupportedMetricTokens(
   return extractMetricTokens(claim).filter((token) => !known.has(token));
 }
 
+/**
+ * Drops sentence-ending periods ("on Kubernetes." -> "on Kubernetes ") so a
+ * tool at the end of a sentence is matched as a whole word. Periods inside a
+ * token ("Node.js", "3.5") are kept.
+ */
+export function withoutSentencePeriods(text: string): string {
+  return text.replace(/\.(?=\s|$)/g, ' ');
+}
+
 /** All text of a parsed resume (every string value, any depth), one per line. */
 export function collectResumeText(content: TailoredContent): string {
   const parts: string[] = [];

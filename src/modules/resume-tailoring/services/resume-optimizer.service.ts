@@ -29,6 +29,7 @@ import {
   collectResumeText,
   extractMetricTokens,
   findUnsupportedMetricTokens,
+  withoutSentencePeriods,
 } from '../utils/summary-grounding.util';
 import { PromptVariantResolverService } from './prompt-variant-resolver.service';
 import {
@@ -730,8 +731,8 @@ export class ResumeOptimizerService {
     const unsupportedTools =
       toolVocabulary.size > 0
         ? this.experienceTechAllowlistService.detectForbiddenTokens(
-            summary,
-            sources.join('\n'),
+            withoutSentencePeriods(summary),
+            withoutSentencePeriods(sources.join('\n')),
             new Set<string>(),
             toolVocabulary,
           )
