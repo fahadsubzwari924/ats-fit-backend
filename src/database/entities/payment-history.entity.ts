@@ -78,9 +78,10 @@ export class PaymentHistory {
   })
   payment_type: PaymentType;
 
-  // User relationship
-  @Column({ name: 'user_id' })
-  user_id: string;
+  // User relationship. NULL only on a row anonymised when its account was
+  // deleted (`UserErasureService`; migration 1817000000000).
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  user_id: string | null;
 
   @ManyToOne(() => User, { eager: false })
   @JoinColumn({ name: 'user_id' })
@@ -141,10 +142,9 @@ export class PaymentHistory {
   /**
    * Set when this row's personal fields have been stripped in response to a
    * GDPR erasure request. `NULL` (the default for every existing and newly
-   * inserted row) means the row has not been anonymized. Nothing writes to
-   * this column yet — the `UserErasureService` that will is a separate,
-   * later piece of work; this column exists ahead of it so the schema is
-   * ready. See `1815500000000-AddAnonymizedAtToPaymentHistory`.
+   * inserted row) means the row has not been anonymized. Set by
+   * `UserErasureService` when the account is deleted. See
+   * `1815500000000-AddAnonymizedAtToPaymentHistory`.
    */
   @Column({ name: 'anonymized_at', type: 'timestamp', nullable: true })
   anonymized_at: Date | null;
