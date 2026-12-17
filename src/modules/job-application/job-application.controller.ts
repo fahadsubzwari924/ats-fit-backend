@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import {
   Controller,
   Get,
@@ -34,6 +32,7 @@ import {
   JobApplicationTagsResponseDto,
 } from './dtos/job-application-response.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
+import { mapJobApplicationToResponse } from './mappers/job-application-response.mapper';
 import { RequestWithUserContext } from '../../shared/interfaces/request-user.interface';
 import { SelectFields } from '../../shared/decorators/select-fields.decorator';
 
@@ -59,7 +58,7 @@ export class JobApplicationController {
         user_id: userContext?.userId,
         ...dto,
       });
-    return this.mapToResponseDto(jobApplication);
+    return mapJobApplicationToResponse(jobApplication);
   }
 
   @Get()
@@ -109,7 +108,7 @@ export class JobApplicationController {
       });
 
     return {
-      applications: applications.map((app) => this.mapToResponseDto(app)),
+      applications: applications.map((app) => mapJobApplicationToResponse(app)),
       total,
       count: applications.length,
       offset: query.offset || 0,
@@ -193,7 +192,7 @@ export class JobApplicationController {
       fields,
     );
 
-    return this.mapToResponseDto(application);
+    return mapJobApplicationToResponse(application);
   }
 
   @Put(':id')
@@ -229,7 +228,7 @@ export class JobApplicationController {
       { ...dto },
       { userId: userContext?.userId },
     );
-    return this.mapToResponseDto(application);
+    return mapJobApplicationToResponse(application);
   }
 
   @Delete(':id')
@@ -261,55 +260,5 @@ export class JobApplicationController {
     await this.jobApplicationService.deleteJobApplication(id, {
       userId: userContext?.userId,
     });
-  }
-
-  private mapToResponseDto(application: any): JobApplicationResponseDto {
-    return {
-      id: application.id,
-      company_name: application.company_name,
-      job_position: application.job_position,
-      job_description: application.job_description,
-      job_url: application.job_url,
-      job_location: application.job_location,
-      employment_type: application.employment_type,
-      work_mode: application.work_mode,
-      salary_min: application.salary_min,
-      salary_max: application.salary_max,
-      salary_currency: application.salary_currency,
-      pay_period: application.pay_period,
-      salary_negotiable: application.salary_negotiable,
-      status: application.status,
-      application_source: application.application_source,
-      job_board_source: application.job_board_source,
-      applied_via: application.applied_via,
-      priority: application.priority,
-      tags: application.tags,
-      application_deadline: application.application_deadline,
-      applied_at: application.applied_at,
-      decision_deadline: application.decision_deadline,
-      next_action: application.next_action,
-      cover_letter: application.cover_letter,
-      notes: application.notes,
-      recruiter_name: application.recruiter_name,
-      recruiter_email: application.recruiter_email,
-      recruiter_phone: application.recruiter_phone,
-      hiring_manager_name: application.hiring_manager_name,
-      hiring_manager_email: application.hiring_manager_email,
-      contact_phone: application.contact_phone,
-      contacts: application.contacts,
-      interview_scheduled_at: application.interview_scheduled_at,
-      interview_notes: application.interview_notes,
-      follow_up_date: application.follow_up_date,
-      rejection_stage: application.rejection_stage,
-      rejection_reason: application.rejection_reason,
-      rejection_feedback_received: application.rejection_feedback_received,
-      compensation_offer: application.compensation_offer,
-      attachments: application.attachments,
-      status_history: application.status_history,
-      metadata: application.metadata,
-      created_at: application.created_at,
-      updated_at: application.updated_at,
-      user_id: application.user_id,
-    };
   }
 }

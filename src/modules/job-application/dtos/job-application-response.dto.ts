@@ -14,6 +14,7 @@ import type { IJobApplicationContact } from '../interfaces/job-application-conta
 import type { IJobApplicationAttachment } from '../interfaces/job-application-attachment.interface';
 import type { IJobApplicationStatusHistoryEntry } from '../interfaces/job-application-status-history.interface';
 import type { IJobApplicationCompensationOffer } from '../interfaces/job-application-compensation-offer.interface';
+import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
 
 export class JobApplicationResponseDto {
   @ApiProperty({ description: 'Unique identifier', example: 'uuid-string' })
@@ -168,6 +169,24 @@ export class JobApplicationResponseDto {
 
   @ApiPropertyOptional({ description: 'Additional metadata' })
   metadata?: any;
+
+  @ApiPropertyOptional({
+    description: 'Saved fit check for this job (null until one ran)',
+    nullable: true,
+  })
+  fit_result?: JobRelevanceResult | null;
+
+  @ApiPropertyOptional({
+    description: 'When the saved fit check ran',
+    nullable: true,
+  })
+  fit_checked_at?: Date | null;
+
+  @ApiPropertyOptional({
+    description: 'When the job was archived (null if not archived)',
+    nullable: true,
+  })
+  archived_at?: Date | null;
 
   @ApiProperty({ description: 'Creation timestamp' })
   created_at: Date;

@@ -80,6 +80,13 @@ export const ERROR_CODES = {
   JOB_NOT_RETRYABLE: 'ERR_JOB_NOT_RETRYABLE',
   RETRY_LIMIT_EXCEEDED: 'ERR_RETRY_LIMIT_EXCEEDED',
 
+  // Job (job_applications row) errors. JOB_DESCRIPTION_LOCKED → the job
+  // already has a description; fit and tailoring are built on it, so it
+  // cannot change. JOB_DESCRIPTION_REQUIRED → a fit check was asked for a
+  // tracked-only job with no description.
+  JOB_DESCRIPTION_LOCKED: 'ERR_JOB_DESCRIPTION_LOCKED',
+  JOB_DESCRIPTION_REQUIRED: 'ERR_JOB_DESCRIPTION_REQUIRED',
+
   // Tailoring session errors
   TAILORING_SESSION_NOT_FOUND: 'ERR_TAILORING_SESSION_NOT_FOUND',
   TAILORING_SESSION_UNAUTHORIZED: 'ERR_TAILORING_SESSION_UNAUTHORIZED',
