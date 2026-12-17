@@ -12,4 +12,7 @@ export const PRICING_CONSTANTS = {
   DISPLAY_LOCALE: 'en-US',
   FOUNDING_PLAN_NAME_SUFFIX: ' (Founding)',
   FOUNDING_PRODUCT_ID_ENV: 'CREEM_PRO_FOUNDING_PRODUCT_ID',
+  MONTHS_PER_YEAR: 12,
+  /** Shown on the yearly plan, after its features, when it costs less. */
+  ANNUAL_SAVINGS_FEATURE: (percent: number) => `Best value — save ${percent}%`,
 } as const;

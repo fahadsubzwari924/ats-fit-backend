@@ -34,6 +34,14 @@ export class PublicPlanResponseDto {
   @ApiProperty()
   isFoundingRate: boolean;
 
+  @ApiProperty({
+    nullable: true,
+    example: 38,
+    description:
+      'Yearly plan only: whole percent saved against twelve months of the monthly price this caller would pay. Null when not computable or not cheaper.',
+  })
+  savingsPercent: number | null;
+
   @ApiProperty({ type: 'array', isArray: true })
   features: PlanFeature[];
 
