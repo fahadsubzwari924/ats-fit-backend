@@ -1,14 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, MoreThan, Repository } from 'typeorm';
 import { User, UserType, UserPlan } from '../../database/entities/user.entity';
 import { UserSubscription } from '../../database/entities/user-subscription.entity';
 import { UserContext } from '../auth/types/user-context.type';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
+import { resolveRenewsOn } from '../subscription/utils/subscription-overview.mapper';
 import {
-  pickCurrentSubscription,
-  resolveRenewsOn,
-} from '../subscription/utils/subscription-overview.mapper';
+  CANCELLING_STATUS,
+  OPEN_ENDED_PAID_STATUSES,
+} from '../../shared/constants/subscription-access.constants';
 import { IFeatureUsage } from '../../shared/interfaces';
 import { NotFoundException } from '../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
@@ -223,16 +224,24 @@ export class UserService {
   }
 
   /**
-   * The paid subscription's renewal date, picked and computed exactly like
-   * `renewsOn` on GET /subscriptions/me. Null without an active subscription
-   * (Free, beta, cancelling, past due).
+   * The paid subscription's renewal date, the same value as `renewsOn` on
+   * GET /subscriptions/me: that endpoint shows the newest subscription with
+   * paid access and gives a renewal date only when it is active. Null
+   * otherwise (Free, beta, cancelling, past due).
    */
   private async findRenewalDate(userId: string): Promise<Date | null> {
     const now = new Date();
-    const subscriptions = await this.userSubscriptionRepository.find({
-      where: { user_id: userId },
+    const newestPaid = await this.userSubscriptionRepository.findOne({
+      where: [
+        { user_id: userId, status: In([...OPEN_ENDED_PAID_STATUSES]) },
+        {
+          user_id: userId,
+          status: CANCELLING_STATUS,
+          ends_at: MoreThan(now),
+        },
+      ],
       order: { created_at: 'DESC' },
     });
-    return resolveRenewsOn(pickCurrentSubscription(subscriptions, now), now);
+    return resolveRenewsOn(newestPaid ?? null, now);
   }
 }

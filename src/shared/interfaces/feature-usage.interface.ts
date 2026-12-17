@@ -11,5 +11,5 @@ export interface IFeatureUsage {
   /** Whole days remaining until `resetDate`. */
   daysRemaining: number;
   /** When the paid subscription renews (as GET /subscriptions/me), else null. */
-  renewsOn: Date | null;
+  renewsOn?: Date | null;
 }
