@@ -13,6 +13,13 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *   `payment_gateway_response -> 'meta' ->> 'event_name'` is the fallback.
  * - Rows with neither stay NULL (they never show in the payments list).
  *
+ * Also `event_occurred_at timestamptz NULL`: when the gateway created the
+ * event (Creem envelope `created_at`, epoch ms), so the payments list and
+ * `/subscriptions/me` order and date rows by when things happened, not by
+ * when a (possibly retried or late) delivery arrived. Backfilled from the
+ * stored envelope's numeric `created_at`; NULL otherwise (readers fall back
+ * to `created_at`).
+ *
  * Idempotent: `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and
  * the backfill only touches rows still NULL.
  */
@@ -33,6 +40,18 @@ export class AddEventTypeToPaymentHistory1816200000000 implements MigrationInter
          AND jsonb_typeof("payment_gateway_response") = 'object'`,
     );
     await queryRunner.query(
+      `ALTER TABLE "payment_history" ADD COLUMN IF NOT EXISTS "event_occurred_at" TIMESTAMP WITH TIME ZONE NULL`,
+    );
+    await queryRunner.query(
+      `UPDATE "payment_history"
+         SET "event_occurred_at" = to_timestamp(
+           ("payment_gateway_response" ->> 'created_at')::double precision / 1000
+         )
+       WHERE "event_occurred_at" IS NULL
+         AND jsonb_typeof("payment_gateway_response") = 'object'
+         AND jsonb_typeof("payment_gateway_response" -> 'created_at') = 'number'`,
+    );
+    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_payment_history_user_event_type_created"
          ON "payment_history" ("user_id", "event_type", "created_at")`,
     );
@@ -41,6 +60,9 @@ export class AddEventTypeToPaymentHistory1816200000000 implements MigrationInter
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
       `DROP INDEX IF EXISTS "IDX_payment_history_user_event_type_created"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "payment_history" DROP COLUMN IF EXISTS "event_occurred_at"`,
     );
     await queryRunner.query(
       `ALTER TABLE "payment_history" DROP COLUMN IF EXISTS "event_type"`,

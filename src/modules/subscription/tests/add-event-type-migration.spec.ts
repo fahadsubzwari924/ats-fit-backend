@@ -25,13 +25,18 @@ describe('AddEventTypeToPaymentHistory backfill (integration, live Postgres)', (
     );
   };
 
-  const eventTypeOf = async (key: string): Promise<string | null> => {
+  const columnOf = async (
+    key: string,
+    column: 'event_type' | 'event_occurred_at',
+  ) => {
     const [row] = await dataSource.query(
-      'SELECT event_type FROM payment_history WHERE payment_gateway_transaction_id = $1',
+      `SELECT ${column} AS value FROM payment_history WHERE payment_gateway_transaction_id = $1`,
       [key],
     );
-    return row.event_type;
+    return row.value;
   };
+  const eventTypeOf = (key: string): Promise<string | null> =>
+    columnOf(key, 'event_type');
 
   beforeAll(async () => {
     dataSource = new DataSource({
@@ -63,6 +68,7 @@ describe('AddEventTypeToPaymentHistory backfill (integration, live Postgres)', (
     await insertRow(`creem-${tag}`, {
       id: 'evt_1',
       eventType: 'subscription.paid',
+      created_at: 1790000000000,
       object: {},
     });
     await insertRow(`ls-${tag}`, {
@@ -82,5 +88,10 @@ describe('AddEventTypeToPaymentHistory backfill (integration, live Postgres)', (
     expect(await eventTypeOf(`empty-${tag}`)).toBeNull();
     expect(await eventTypeOf(`blank-${tag}`)).toBeNull();
     expect(await eventTypeOf(`set-${tag}`)).toBe('kept');
+    expect(
+      ((await columnOf(`creem-${tag}`, 'event_occurred_at')) as Date).getTime(),
+    ).toBe(1790000000000);
+    expect(await columnOf(`ls-${tag}`, 'event_occurred_at')).toBeNull();
+    expect(await columnOf(`blank-${tag}`, 'event_occurred_at')).toBeNull();
   });
 });

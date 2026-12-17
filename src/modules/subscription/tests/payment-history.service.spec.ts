@@ -321,6 +321,19 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
     expect(result.row.event_type).toBe('subscription.past_due');
   });
 
+  it("stores the gateway's event time in event_occurred_at", async () => {
+    const occurredAt = new Date('2026-12-01T10:00:00.123Z');
+    const result = await service.claimPaymentEvent(
+      baseEvent({ occurredAt }),
+      testUser,
+      testPlan,
+    );
+
+    expect(result.row.event_occurred_at?.toISOString()).toBe(
+      occurredAt.toISOString(),
+    );
+  });
+
   describe('customer PII redaction in payment_gateway_response', () => {
     it('drops customer.email/name/metadata but keeps customer.id/country/mode', async () => {
       const rawPayload = {

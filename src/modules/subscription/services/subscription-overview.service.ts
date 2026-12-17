@@ -12,6 +12,7 @@ import {
   PAYMENT_LIST_EVENT_TYPES,
   PAYMENT_LIST_OUTCOME_BY_EVENT,
 } from '../constants/payment-list.constants';
+import { PAYMENT_DATE_SQL } from '../constants/payment-date.constants';
 import {
   ChargeRecord,
   SubscriptionOverview,
@@ -88,12 +89,13 @@ export class SubscriptionOverviewService {
         'payment.created_at',
         'payment.amount',
         'payment.event_type',
+        'payment.event_occurred_at',
       ])
       .where('payment.user_id = :userId', { userId })
       .andWhere('payment.event_type IN (:...eventTypes)', {
         eventTypes: [...eventTypes],
       })
-      .orderBy('payment.created_at', 'DESC')
+      .orderBy(PAYMENT_DATE_SQL, 'DESC')
       .addOrderBy('payment.id', 'DESC')
       .getOne();
 
@@ -103,7 +105,7 @@ export class SubscriptionOverviewService {
     if (!outcome) return null;
 
     return {
-      date: payment.created_at,
+      date: payment.event_occurred_at ?? payment.created_at,
       amount: Number(payment.amount),
       outcome,
     };

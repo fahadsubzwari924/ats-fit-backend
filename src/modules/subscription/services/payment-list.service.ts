@@ -3,12 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PaymentHistory } from '../../../database/entities/payment-history.entity';
 import { PAYMENT_LIST_EVENT_TYPES } from '../constants/payment-list.constants';
+import { PAYMENT_DATE_SQL } from '../constants/payment-date.constants';
 import { PaymentList } from '../interfaces/payment-list.interface';
 import { toPaymentListItem } from '../utils/payment-list.mapper';
 
 /**
  * `GET /subscriptions/payment-history` (S5): the signed-in user's charges,
- * failed charges and refunds, newest first. Reads only the columns the list
+ * failed charges and refunds, newest first by when they happened. Reads only the columns the list
  * shows, so the stored gateway payload never leaves the database.
  */
 @Injectable()
@@ -28,6 +29,7 @@ export class PaymentListService {
         'payment.amount',
         'payment.currency',
         'payment.event_type',
+        'payment.event_occurred_at',
         'plan.id',
         'plan.billing_cycle',
       ])
@@ -35,7 +37,7 @@ export class PaymentListService {
       .andWhere('payment.event_type IN (:...eventTypes)', {
         eventTypes: [...PAYMENT_LIST_EVENT_TYPES],
       })
-      .orderBy('payment.created_at', 'DESC')
+      .orderBy(PAYMENT_DATE_SQL, 'DESC')
       .addOrderBy('payment.id', 'DESC')
       .getMany();
 

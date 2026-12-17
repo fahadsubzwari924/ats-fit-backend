@@ -131,8 +131,8 @@ export class PaymentHistoryService {
       INSERT INTO payment_history (
         payment_gateway_transaction_id, amount, currency, status, payment_type,
         user_id, subscription_plan_id, payment_gateway_response, customer_email,
-        is_test_mode, metadata, event_type, processing_claimed_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12, now())
+        is_test_mode, metadata, event_type, event_occurred_at, processing_claimed_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12, $13, now())
       ON CONFLICT (payment_gateway_transaction_id)
       DO UPDATE SET processing_claimed_at = now()
       WHERE payment_history.processed_at IS NULL
@@ -155,6 +155,7 @@ export class PaymentHistoryService {
           event.isTestMode,
           metadata ? JSON.stringify(metadata) : null,
           event.rawType,
+          event.occurredAt ?? null,
         ],
       );
 

@@ -34,6 +34,14 @@ export class PaymentHistory {
   event_type: string | null;
 
   /**
+   * When the gateway created the event (Creem envelope `created_at`). Rows
+   * are dated and ordered by `COALESCE(event_occurred_at, created_at)`, so a
+   * late or retried delivery keeps its real place in the payments list.
+   */
+  @Column({ name: 'event_occurred_at', type: 'timestamptz', nullable: true })
+  event_occurred_at: Date | null;
+
+  /**
    * Holds the webhook DEDUPE KEY, which is the gateway's event id (Creem
    * `evt_...`) for every row written since S3, not a transaction id: one
    * Creem transaction appears on several events (paid, canceled, refund,

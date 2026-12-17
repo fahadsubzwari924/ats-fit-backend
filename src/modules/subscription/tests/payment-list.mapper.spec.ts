@@ -49,6 +49,19 @@ describe('payment list mapper', () => {
     }
   });
 
+  it("dates a row by the gateway's event time, else when it was stored", () => {
+    const occurredAt = new Date('2026-11-30T23:59:00Z');
+    expect(
+      toPaymentListItem({
+        ...row('subscription.paid'),
+        event_occurred_at: occurredAt,
+      })?.date,
+    ).toBe(occurredAt);
+    expect(toPaymentListItem(row('subscription.paid'))?.date).toEqual(
+      new Date('2026-12-01T00:00:00Z'),
+    );
+  });
+
   it('returns exactly the documented keys, amount as a positive number', () => {
     const item = toPaymentListItem(row('refund.created', '-9.60'));
 

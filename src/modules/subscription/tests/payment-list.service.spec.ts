@@ -88,16 +88,24 @@ describe('PaymentListService (integration, live Postgres)', () => {
       CANCELLED: PaymentEventType.SUBSCRIPTION_CANCELLED,
       REFUNDED: PaymentEventType.PAYMENT_REFUNDED,
     };
-    await record(owner, ACTIVATED, 'checkout.completed');
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day));
+    await record(owner, ACTIVATED, 'checkout.completed', { occurredAt: at(1) });
     await record(owner, RENEWED, 'subscription.paid', {
       amountCents: 960,
       currency: Currency.USD,
+      occurredAt: at(1),
     });
-    await record(owner, FAILED, 'subscription.past_due');
-    await record(owner, CANCELLED, 'subscription.canceled');
+    await record(owner, CANCELLED, 'subscription.canceled', {
+      occurredAt: at(5),
+    });
     await record(owner, REFUNDED, 'refund.created', {
       amountCents: 960,
       currency: Currency.USD,
+      occurredAt: at(4),
+    });
+    // Delivered last, but Creem created it before the refund.
+    await record(owner, FAILED, 'subscription.past_due', {
+      occurredAt: at(3),
     });
     await record(stranger, RENEWED, 'subscription.paid');
   });
@@ -110,9 +118,14 @@ describe('PaymentListService (integration, live Postgres)', () => {
     await dataSource.destroy();
   });
 
-  it('lists only charges, failures and refunds, newest first, refund as its own row', async () => {
+  it('lists only charges, failures and refunds, newest event first, refund as its own row', async () => {
     const { items } = await service.getPaymentList(owner.id);
 
+    expect(items.map((item) => item.date.toISOString().slice(0, 10))).toEqual([
+      '2026-12-04',
+      '2026-12-03',
+      '2026-12-01',
+    ]);
     expect(items.map((item) => [item.status, item.description])).toEqual([
       ['refunded', 'Refund, Pro monthly'],
       ['failed', 'Pro, monthly'],

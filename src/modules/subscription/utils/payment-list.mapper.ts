@@ -12,9 +12,10 @@ import { PaymentListItem } from '../interfaces/payment-list.interface';
 type PaymentListRow = Pick<
   PaymentHistory,
   'id' | 'created_at' | 'amount' | 'currency' | 'event_type'
-> & {
-  subscription_plan?: Pick<SubscriptionPlan, 'billing_cycle'> | null;
-};
+> &
+  Partial<Pick<PaymentHistory, 'event_occurred_at'>> & {
+    subscription_plan?: Pick<SubscriptionPlan, 'billing_cycle'> | null;
+  };
 
 /** "Pro, monthly" / "Refund, Pro monthly"; "Pro" when the cycle is unknown. */
 export function describePayment(
@@ -42,7 +43,7 @@ export function toPaymentListItem(row: PaymentListRow): PaymentListItem | null {
 
   return {
     id: row.id,
-    date: row.created_at,
+    date: row.event_occurred_at ?? row.created_at,
     description: describePayment(status, row.subscription_plan),
     amount: Math.abs(Number(row.amount)),
     currency: row.currency,
