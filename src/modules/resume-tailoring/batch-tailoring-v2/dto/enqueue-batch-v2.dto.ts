@@ -31,6 +31,14 @@ export class EnqueueBatchV2JobDto {
   @IsString()
   @MinLength(20)
   jobDescription: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Job (job application) this resume is for. The resume attaches to that job instead of creating a new one. 404 if it is not yours.',
+  })
+  @IsOptional()
+  @IsUUID()
+  jobApplicationId?: string;
 }
 
 export class EnqueueBatchV2Dto {

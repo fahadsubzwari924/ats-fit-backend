@@ -193,6 +193,7 @@ export class BatchTailoringV2Processor {
         resumeId: job.data.resumeId,
         userContext: job.data.userContext,
         acknowledgeLowFit: job.data.acknowledgeLowFit,
+        jobApplicationId: job.data.jobApplicationId,
       });
 
       if (result.kind !== 'pdf') {

@@ -519,7 +519,7 @@ export class JobApplicationService {
     );
 
     try {
-      return await this.createJobApplication({
+      const trackedApplication = await this.createJobApplication({
         user_id: input.userId,
         company_name: input.companyName,
         job_position: input.jobPosition,
@@ -528,6 +528,11 @@ export class JobApplicationService {
         status: ApplicationStatus.WISHLIST,
         resume_generation_id: input.resumeGenerationId,
       });
+      await this.resumeGenerationRepository.update(
+        { id: input.resumeGenerationId, user_id: input.userId },
+        { job_application_id: trackedApplication.id },
+      );
+      return trackedApplication;
     } catch (error) {
       if (this.isUniqueResumeGenerationConflict(error)) {
         this.logger.log(

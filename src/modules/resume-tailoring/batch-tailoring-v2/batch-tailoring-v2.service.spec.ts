@@ -2,6 +2,7 @@ import { BatchTailoringV2Service } from './batch-tailoring-v2.service';
 import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
 import { UserType } from '../../../database/entities/user.entity';
 import type { UserContext } from '../interfaces/user-context.interface';
+import { NotFoundException } from '../../../shared/exceptions/custom-http-exceptions';
 
 const userContext: UserContext = {
   userId: 'user-a',
@@ -30,6 +31,7 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
       {} as never,
       jobRelevanceService as never,
       enrichmentService as never,
+      { assertOwnedJob: jest.fn() } as never,
     );
 
     const outcome = await service.enqueueBatch({
@@ -55,5 +57,47 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
         }),
       }),
     );
+  });
+
+  it("rejects a job id that is not the caller's before scoring or saving", async () => {
+    const jobRelevanceService = { score: jest.fn() };
+    const dataSource = { transaction: jest.fn() };
+    const jobTailoringLink = {
+      assertOwnedJob: jest
+        .fn()
+        .mockRejectedValue(new NotFoundException('Job not found')),
+    };
+    const service = new BatchTailoringV2Service(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      dataSource as never,
+      jobRelevanceService as never,
+      {} as never,
+      jobTailoringLink as never,
+    );
+
+    await expect(
+      service.enqueueBatch({
+        userContext,
+        jobs: [
+          {
+            jobPosition: 'Engineer',
+            companyName: 'Acme',
+            jobDescription: 'Build things',
+            jobApplicationId: 'someone-elses-job',
+          },
+        ],
+        templateId: 'template-1',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(jobTailoringLink.assertOwnedJob).toHaveBeenCalledWith(
+      'someone-elses-job',
+      'user-a',
+    );
+    expect(jobRelevanceService.score).not.toHaveBeenCalled();
+    expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 });

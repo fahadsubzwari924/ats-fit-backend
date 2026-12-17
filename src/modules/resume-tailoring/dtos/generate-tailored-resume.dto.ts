@@ -91,4 +91,13 @@ export class GenerateTailoredResumeDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   acknowledgeLowFit?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Job (job application) to tailor for. The new resume attaches to that job instead of creating a new one. 404 if it is not yours.',
+    example: '123e4567-e89b-12d3-a456-426614174002',
+  })
+  @IsOptional()
+  @IsUUID(4, { message: 'Job application ID must be a valid UUID' })
+  jobApplicationId?: string;
 }

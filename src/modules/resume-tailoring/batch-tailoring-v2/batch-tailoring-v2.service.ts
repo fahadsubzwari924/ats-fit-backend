@@ -41,6 +41,8 @@ import type {
   BatchJobErrorCategory,
 } from '../interfaces/batch-job-error.interface';
 import type { BatchJobRetryResponseDto } from '../dtos/batch-job-retry.dto';
+import type { EnqueueBatchV2JobDto } from './dto/enqueue-batch-v2.dto';
+import { JobTailoringLinkService } from '../../job-application/services/job-tailoring-link.service';
 
 /**
  * Hard cap on the number of times a single batch job may be manually retried
@@ -67,11 +69,12 @@ export class BatchTailoringV2Service {
     private readonly dataSource: DataSource,
     private readonly jobRelevanceService: JobRelevanceService,
     private readonly resumeProfileEnrichmentService: ResumeProfileEnrichmentService,
+    private readonly jobTailoringLink: JobTailoringLinkService,
   ) {}
 
   async enqueueBatch(args: {
     userContext: UserContext;
-    jobs: BatchJobItemDto[];
+    jobs: EnqueueBatchV2JobDto[];
     templateId: string;
     resumeId?: string;
     acknowledgeLowFit?: boolean;
@@ -94,6 +97,8 @@ export class BatchTailoringV2Service {
         ERROR_CODES.BAD_REQUEST,
       );
     }
+
+    await this.assertJobsOwned(args.userContext.userId, args.jobs);
 
     if (!args.acknowledgeLowFit) {
       const relevances = await this.runPreflightRelevance(
@@ -132,6 +137,7 @@ export class BatchTailoringV2Service {
             job_position: j.jobPosition,
             company_name: j.companyName,
             job_description: j.jobDescription,
+            job_application_id: j.jobApplicationId ?? null,
             state: 'queued',
           }),
         );
@@ -185,6 +191,21 @@ export class BatchTailoringV2Service {
       `Enqueued batch ${batchId} with ${args.jobs.length} jobs for user ${args.userContext.userId}`,
     );
     return { kind: 'enqueued', batchId, totalJobs: args.jobs.length };
+  }
+
+  /** 404 when any job id in the batch is not the caller's. */
+  private async assertJobsOwned(
+    userId: string | undefined,
+    jobs: EnqueueBatchV2JobDto[],
+  ): Promise<void> {
+    const jobApplicationIds = new Set(
+      jobs
+        .map((job) => job.jobApplicationId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    for (const jobApplicationId of jobApplicationIds) {
+      await this.jobTailoringLink.assertOwnedJob(jobApplicationId, userId);
+    }
   }
 
   private async resolveRelevanceProfile(
@@ -354,6 +375,7 @@ export class BatchTailoringV2Service {
       templateId: batch.template_id ?? '',
       resumeId: batch.resume_id ?? undefined,
       userContext: await this.buildRetryUserContext(userId),
+      jobApplicationId: refreshedJob.job_application_id ?? undefined,
     };
 
     await this.queue.add(BATCH_TAILORING_V2_JOB_NAME, payload, {
@@ -431,6 +453,7 @@ export class BatchTailoringV2Service {
       resumeId: args.resumeId,
       userContext: args.userContext,
       acknowledgeLowFit: args.acknowledgeLowFit,
+      jobApplicationId: record.job_application_id ?? undefined,
     };
   }
 

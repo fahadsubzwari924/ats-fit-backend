@@ -14,6 +14,7 @@ import { ResumeTailoringModule } from '../resume-tailoring.module';
 import { AuthModule } from '../../auth/auth.module';
 import { RateLimitModule } from '../../rate-limit/rate-limit.module';
 import { JobRelevanceModule } from '../../job-relevance/job-relevance.module';
+import { JobApplicationModule } from '../../job-application/job-application.module';
 
 /**
  * BatchTailoringV2Module — owns all Batch-Tailoring V2 infrastructure.
@@ -39,6 +40,7 @@ import { JobRelevanceModule } from '../../job-relevance/job-relevance.module';
     forwardRef(() => AuthModule),
     forwardRef(() => RateLimitModule),
     JobRelevanceModule,
+    JobApplicationModule,
   ],
   controllers: [BatchTailoringV2Controller],
   providers: [
