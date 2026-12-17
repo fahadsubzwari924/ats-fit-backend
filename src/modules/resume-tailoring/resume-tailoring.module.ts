@@ -214,6 +214,8 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
     KeywordMatchScoringService,
     GenerationSourceService,
     GenerationChangesService,
+    // "Edited by you" checks of J6 edits use the tailoring's tool vocabulary.
+    ExperienceTechAllowlistService,
     // Account deletion removes tailored PDFs from the same bucket.
     TailoredResumePdfStorageService,
   ],

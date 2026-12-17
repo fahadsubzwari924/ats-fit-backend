@@ -16,6 +16,7 @@ import type {
   CoverLetterResult,
 } from '../../modules/resume-tailoring/interfaces/cover-letter.interface';
 import { CoverLetterStatus } from '../../modules/resume-tailoring/cover-letter/enums/cover-letter-status.enum';
+import type { ChangeDecisions } from '../../modules/resume-tailoring/generation-detail/interfaces/change-decision.interface';
 
 @Entity({ name: 'resume_generations' })
 @Index('IDX_resume_generations_job_application_created', [
@@ -89,6 +90,45 @@ export class ResumeGeneration {
   /** Pages of the stored PDF; set when it is (re-)rendered (J9). */
   @Column({ name: 'page_count', type: 'int', nullable: true })
   page_count: number | null;
+
+  /**
+   * The user's accept / revert / edit per change id (J6); null when none.
+   * `tailored_content` and `pdf_s3_key` stay the AI's version.
+   */
+  @Column('jsonb', { name: 'change_decisions', nullable: true })
+  change_decisions: ChangeDecisions | null;
+
+  /**
+   * PDF of the content with the decisions applied; null when it equals the
+   * AI's. Not loaded unless selected, so whole-row reads can't leak it.
+   */
+  @Column({
+    name: 'effective_pdf_s3_key',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+    select: false,
+  })
+  effective_pdf_s3_key: string | null;
+
+  /** Pages of the effective PDF. */
+  @Column({ name: 'effective_page_count', type: 'int', nullable: true })
+  effective_page_count: number | null;
+
+  /**
+   * Match score of the user's version (J6); null when there is none. Shown
+   * instead of `match_score_after` wherever "after" is shown.
+   */
+  @Column({
+    name: 'effective_match_score_after',
+    type: 'float',
+    nullable: true,
+  })
+  effectiveMatchScoreAfter: number | null;
+
+  /** +1 per saved decision or reset; PATCH must send it (J6). */
+  @Column({ name: 'decisions_version', type: 'int', default: 0 })
+  decisions_version: number;
 
   /** First download of the tailored PDF (Q16: "ready" from that day). */
   @Column({ name: 'pdf_downloaded_at', type: 'timestamptz', nullable: true })

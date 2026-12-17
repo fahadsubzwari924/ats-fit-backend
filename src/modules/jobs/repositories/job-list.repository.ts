@@ -1,3 +1,4 @@
+import { shownMatchScoreAfterSql } from '../../../shared/utils/shown-match-score.util';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -78,7 +79,7 @@ export class JobListRepository {
       .addSelect('rg.created_at', 'generationCreatedAt')
       .addSelect('rg.template_id', 'generationTemplateId')
       .addSelect('rg.match_score_before', 'matchScoreBefore')
-      .addSelect('rg.match_score_after', 'matchScoreAfter')
+      .addSelect(shownMatchScoreAfterSql('rg'), 'matchScoreAfter')
       .addSelect('(rg.cover_letter IS NOT NULL)', 'hasCoverLetter')
       .addSelect('rg.pdf_downloaded_at', 'pdfDownloadedAt')
       .addSelect('rg.cover_letter_generated_at', 'coverLetterGeneratedAt')

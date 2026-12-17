@@ -22,7 +22,8 @@ import { CoverLetterViewService } from './cover-letter-view.service';
  * - otherwise the limit is checked and the write is claimed with one
  *   conditional UPDATE, so a double click starts (and pays for) one write;
  * - the credit is used only when the letter is saved; a failed write marks
- *   the letter `failed` and costs nothing.
+ *   the letter `failed` and costs nothing;
+ * - after the user changed lines (J6) it is written from their resume.
  */
 @Injectable()
 export class CoverLetterWritingService {
@@ -49,8 +50,11 @@ export class CoverLetterWritingService {
       return this.views.viewOf(state, userId);
     }
 
-    const input = await this.states.findWritingInput(generationId, userId);
-    if (!input) {
+    const storedInput = await this.states.findWritingInput(
+      generationId,
+      userId,
+    );
+    if (!storedInput) {
       throw new BadRequestException(
         COVER_LETTER_MESSAGES.tailorFirst,
         ERROR_CODES.BAD_REQUEST,
@@ -68,6 +72,9 @@ export class CoverLetterWritingService {
     if (!isClaimed) return this.views.getView(generationId, userId);
 
     try {
+      const input = storedInput.hasUsersResume
+        ? await this.views.withUsersResume(storedInput, generationId, userId)
+        : storedInput;
       const letter = await this.generator.write(input);
       const isSaved = await this.states.completeWriting(
         generationId,

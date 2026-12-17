@@ -14,6 +14,7 @@ const GENERATION_SNAPSHOT_COLUMNS = [
   'generation.changes_diff',
   'generation.matchScoreBefore',
   'generation.matchScoreAfter',
+  'generation.effectiveMatchScoreAfter',
 ];
 
 /**

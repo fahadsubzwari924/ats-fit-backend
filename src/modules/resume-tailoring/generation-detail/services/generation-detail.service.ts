@@ -3,7 +3,7 @@ import { toWholeMatchScore } from '../../../../shared/utils/whole-match-score.ut
 import { withFitBand } from '../../../job-relevance/utils/fit-band.util';
 import { JobRelevanceVerdict } from '../../../job-relevance/enums/job-relevance-verdict.enum';
 import type { JobRelevanceResult } from '../../../job-relevance/interfaces/job-relevance.interface';
-import type { TailoredContent } from '../../interfaces/resume-extracted-keywords.interface';
+import type { WholeMatchScore } from '../../../../shared/interfaces/whole-match-score.interface';
 import type { ResumeGeneration } from '../../../../database/entities/resume-generations.entity';
 import {
   GenerationDetailMissing,
@@ -12,14 +12,22 @@ import {
 import type { GenerationDetail } from '../interfaces/generation-detail.interface';
 import type { GenerationSource } from '../interfaces/generation-source.interface';
 import type { GenerationChangeSet } from '../interfaces/generation-change-set.interface';
+import type { TailoredContent } from '../../interfaces/resume-extracted-keywords.interface';
+import type { KeywordCoverageAnalysis } from '../../interfaces/enhanced-resume-diff.interface';
 import { toGenerationResumePaper } from '../mappers/generation-resume-paper.mapper';
 import { toGenerationKeywordCoverage } from '../mappers/generation-keyword-coverage.mapper';
+import {
+  summarizeDecisions,
+  withDecisionStatuses,
+} from '../builders/change-decision-status.builder';
 import { GenerationSourceService } from './generation-source.service';
 import { GenerationChangesService } from './generation-changes.service';
 
 /**
  * GET /resume-tailoring/generations/:id (J5): the tailored resume with one
- * list of changes. Read-only, owner only, no AI call, no storage URLs.
+ * list of changes. With the user's decisions (J6) the paper, match score,
+ * keyword coverage and page count are those of the resume they download.
+ * Read-only, owner only, no AI call, no storage URLs.
  */
 @Injectable()
 export class GenerationDetailService {
@@ -33,14 +41,27 @@ export class GenerationDetailService {
     userId: string,
   ): Promise<GenerationDetail> {
     const source = await this.sources.loadOwned(generationId, userId);
-    const changeSet = this.changesService.build(source);
+    return this.detailOf(source);
+  }
+
+  /** The detail of a loaded generation (also the J6 PATCH response). */
+  detailOf(source: GenerationSource): GenerationDetail {
+    const { changeSet, effective } = this.changesService.resolve(source);
     const { generation } = source;
     const fit = this.fitOf(generation);
-    const matchScore = toWholeMatchScore(
-      generation.matchScoreBefore,
-      generation.matchScoreAfter,
+    const isChanged = effective.isChangedByYou;
+    const keywordAnalysis = isChanged
+      ? this.changesService.keywordAnalysisFor(source, effective.content)
+      : changeSet.keywordAnalysis;
+    const matchScore = this.matchScoreOf(
+      generation,
+      isChanged,
+      keywordAnalysis,
     );
-    const tailored = (generation.tailored_content ?? {}) as TailoredContent;
+    const changes = withDecisionStatuses(
+      changeSet.changes,
+      generation.change_decisions,
+    );
     return {
       id: generation.id,
       jobApplicationId: generation.job_application_id ?? null,
@@ -48,23 +69,46 @@ export class GenerationDetailService {
       createdAt: generation.created_at,
       jobPosition: generation.job_position ?? null,
       companyName: generation.company_name ?? null,
-      pageCount: generation.page_count ?? null,
+      pageCount:
+        (isChanged ? generation.effective_page_count : generation.page_count) ??
+        null,
       resume: toGenerationResumePaper(
-        tailored,
-        new Set(changeSet.changes.map((change) => change.id)),
+        (effective.content ?? {}) as TailoredContent,
+        new Set(changes.map((change) => change.id)),
+        isChanged ? effective.bulletChangeIds : undefined,
       ),
       matchScore,
       fit,
-      keywordCoverage: toGenerationKeywordCoverage(
-        changeSet.keywordAnalysis,
-        fit,
-      ),
-      changes: changeSet.changes,
+      keywordCoverage: toGenerationKeywordCoverage(keywordAnalysis, fit),
+      changes,
       counts: changeSet.counts,
+      decisions: summarizeDecisions(
+        changes,
+        generation.decisions_version ?? 0,
+        isChanged,
+      ),
       unchangedBullets: changeSet.unchangedBullets,
       originalSource: source.originalSource,
       missing: this.missingParts(source, changeSet, fit, matchScore !== null),
     };
+  }
+
+  /**
+   * "After" is re-scored on the user's version when they changed lines: the
+   * coverage's `coverageOptimized` is the tailoring's deterministic
+   * KeywordMatchScoringService score whenever a job analysis is saved.
+   */
+  private matchScoreOf(
+    generation: ResumeGeneration,
+    isChangedByYou: boolean,
+    keywordAnalysis: KeywordCoverageAnalysis | null,
+  ): WholeMatchScore | null {
+    const rescored =
+      isChangedByYou && generation.job_analysis && keywordAnalysis
+        ? keywordAnalysis.coverageOptimized
+        : null;
+    const after = rescored ?? generation.matchScoreAfter;
+    return toWholeMatchScore(generation.matchScoreBefore, after);
   }
 
   /** The fit saved with the generation, banded; null when none ran. */

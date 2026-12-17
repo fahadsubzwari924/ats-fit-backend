@@ -14,6 +14,7 @@ import type {
   GenerationChange,
   GenerationChangeCounts,
 } from './generation-change.interface';
+import type { GenerationDecisionSummary } from './change-decision.interface';
 
 /** A line of the paper; `changeId` points into `changes` when it changed. */
 export interface GenerationPaperLine {
@@ -51,7 +52,12 @@ export interface GenerationKeywordCoverage {
   locked: string[];
 }
 
-/** GET /resume-tailoring/generations/:id (J5). Never carries storage URLs. */
+/**
+ * GET /resume-tailoring/generations/:id (J5). With the user's decisions (J6)
+ * `resume`, `matchScore`, `keywordCoverage` and `pageCount` describe the
+ * resume they download; `changes` stays the AI's list, with a status each.
+ * Never carries storage URLs.
+ */
 export interface GenerationDetail {
   id: string;
   jobApplicationId: string | null;
@@ -66,6 +72,8 @@ export interface GenerationDetail {
   keywordCoverage: GenerationKeywordCoverage;
   changes: GenerationChange[];
   counts: GenerationChangeCounts;
+  /** The user's accept / revert / edit decisions (J6). */
+  decisions: GenerationDecisionSummary;
   unchangedBullets: number;
   originalSource: GenerationOriginalSource;
   /** What this (older) generation can't provide. Empty when complete. */

@@ -1,3 +1,4 @@
+import { shownMatchScoreAfter } from '../../../shared/utils/shown-match-score.util';
 import { UserPlan } from '../../../database/entities/user.entity';
 import { ResumeGeneration } from '../../../database/entities/resume-generations.entity';
 import { MatchScoreBlock } from '../interfaces/match-score-block.interface';
@@ -38,9 +39,11 @@ export class ResumeHistoryItem {
     this.canDownload = !!entity.pdf_s3_key;
     this.hasCoverLetter = !!entity.cover_letter;
 
+    // The user's version when they changed lines (J6).
+    const after = shownMatchScoreAfter(entity);
     this.matchScore =
-      entity.matchScoreBefore != null && entity.matchScoreAfter != null
-        ? classifyMatchScore(entity.matchScoreBefore, entity.matchScoreAfter)
+      entity.matchScoreBefore != null && after != null
+        ? classifyMatchScore(entity.matchScoreBefore, after)
         : null;
 
     this.atsChecks =

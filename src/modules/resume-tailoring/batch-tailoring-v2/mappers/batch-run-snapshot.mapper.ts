@@ -1,3 +1,4 @@
+import { shownMatchScoreAfter } from '../../../../shared/utils/shown-match-score.util';
 import type { BatchTailoringJob } from '../../../../database/entities/batch-tailoring-job.entity';
 import type { BatchTailoringRun } from '../../../../database/entities/batch-tailoring-run.entity';
 import type { BatchJobResult } from '../../dtos/batch-generate.dto';
@@ -35,12 +36,10 @@ export function toBatchJobResult(
   candidateName: string,
 ): BatchJobResult {
   const generation = job.resume_generation;
+  const after = generation ? shownMatchScoreAfter(generation) : null;
   const matchScore: MatchScoreBlock | null =
-    generation?.matchScoreBefore != null && generation?.matchScoreAfter != null
-      ? classifyMatchScore(
-          generation.matchScoreBefore,
-          generation.matchScoreAfter,
-        )
+    generation?.matchScoreBefore != null && after != null
+      ? classifyMatchScore(generation.matchScoreBefore, after)
       : null;
   return {
     jobPosition: job.job_position,
@@ -58,7 +57,7 @@ export function toBatchJobResult(
     matchScore,
     // TODO: remove after FE migration lands
     matchScoreBefore: generation?.matchScoreBefore ?? undefined,
-    matchScoreAfter: generation?.matchScoreAfter ?? undefined,
+    matchScoreAfter: after ?? undefined,
   };
 }
 

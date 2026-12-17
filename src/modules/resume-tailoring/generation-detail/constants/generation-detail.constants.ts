@@ -2,7 +2,7 @@ import type { ResumeGeneration } from '../../../../database/entities/resume-gene
 
 /**
  * Columns the detail, the diff and the header counts read. Leaves out the
- * PDF storage key and the cover letter.
+ * PDF storage keys and the cover letter.
  */
 export const GENERATION_SOURCE_COLUMNS: ReadonlyArray<keyof ResumeGeneration> =
   [
@@ -21,4 +21,12 @@ export const GENERATION_SOURCE_COLUMNS: ReadonlyArray<keyof ResumeGeneration> =
     'preGenerationRelevance',
     'page_count',
     'created_at',
+    'change_decisions',
+    'decisions_version',
+    'effective_page_count',
+    // What a re-render of the user's version (J6) prints with.
+    'keywords_added',
+    'sections_optimized',
+    'achievements_quantified',
+    'optimization_confidence',
   ];

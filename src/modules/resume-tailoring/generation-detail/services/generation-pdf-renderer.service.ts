@@ -11,8 +11,9 @@ import { GENERATION_RENDER } from '../constants/generation-render.constants';
 import type { RenderedGenerationPdf } from '../interfaces/generation-render.interface';
 
 /**
- * Renders a generation's stored tailored content with a template: the same
- * PDF path as tailoring, minus the AI. No credit, no model call.
+ * Renders a generation's stored tailored content (or the user's version of
+ * it, J6) with a template: the same PDF path as tailoring, minus the AI.
+ * No credit, no model call.
  */
 @Injectable()
 export class GenerationPdfRendererService {
@@ -25,9 +26,10 @@ export class GenerationPdfRendererService {
   async render(
     generation: ResumeGeneration,
     templateId: string,
+    content = generation.tailored_content as TailoredContent,
   ): Promise<RenderedGenerationPdf> {
     const pdf = await this.pdfOrchestrator.generateOptimizedResumePdf(
-      this.asStoredResult(generation),
+      this.asStoredResult(generation, content),
       templateId,
       generation.company_name || GENERATION_RENDER.FALLBACK_COMPANY_NAME,
       generation.job_position || GENERATION_RENDER.FALLBACK_JOB_POSITION,
@@ -40,9 +42,10 @@ export class GenerationPdfRendererService {
   /** The PDF renderer's input, built from what the generation stored. */
   private asStoredResult(
     generation: ResumeGeneration,
+    content: TailoredContent,
   ): ResumeOptimizationResult {
     return {
-      optimizedContent: generation.tailored_content as TailoredContent,
+      optimizedContent: content,
       optimizationMetrics: {
         keywordsAdded: generation.keywords_added ?? 0,
         sectionsOptimized: generation.sections_optimized ?? 0,
