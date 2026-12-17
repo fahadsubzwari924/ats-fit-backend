@@ -43,4 +43,6 @@ export interface IJobTimelineGeneration {
   matchScoreBefore: number | null;
   matchScoreAfter: number | null;
   pdfDownloadedAt: Date | null;
+  coverLetterGeneratedAt: Date | null;
+  coverLetterDownloadedAt: Date | null;
 }

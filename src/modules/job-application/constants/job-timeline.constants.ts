@@ -9,6 +9,8 @@ export const TIMELINE_KIND_ORDER: readonly JobTimelineEventKind[] = [
   JobTimelineEventKind.STATUS_CHANGED,
   JobTimelineEventKind.TAILORED,
   JobTimelineEventKind.RESUME_DOWNLOADED,
+  JobTimelineEventKind.COVER_LETTER_WRITTEN,
+  JobTimelineEventKind.COVER_LETTER_DOWNLOADED,
   JobTimelineEventKind.INTERVIEW_REMINDER,
   JobTimelineEventKind.INTERVIEW,
   JobTimelineEventKind.NOTE_ADDED,
@@ -58,6 +60,9 @@ export const TIMELINE_TITLES = {
   tailored: 'Tailored resume',
   /** Q16: "ready", never "sent". */
   resumeDownloaded: 'Tailored resume downloaded',
+  coverLetterWritten: 'Cover letter written',
+  /** Q16: "ready", never "sent". */
+  coverLetterDownloaded: 'Cover letter downloaded',
   interviewReminder: (stageLabel: string): string => `Reminder: ${stageLabel}`,
   noteAdded: 'Note added',
   withInterviewer: (name: string): string => `With ${name}`,
