@@ -181,9 +181,6 @@ export class BatchTailoringV2Processor {
       return;
     }
 
-    await this.lifecycle.bumpRunCounters(data.batchId, { completed: 1 });
-    await this.recordResumeCredit(data);
-
     // `pdfContent` is never sent over SSE; the FE downloads on demand via
     // `GET /resume-tailoring/download/:resumeGenerationId`.
     const jobResult = {
@@ -218,6 +215,10 @@ export class BatchTailoringV2Processor {
         result: jobResult,
       },
     );
+    // Counted after its events: the run-finish check reads the counters, so
+    // run_completed never goes out before a job's own completion event.
+    await this.lifecycle.bumpRunCounters(data.batchId, { completed: 1 });
+    await this.recordResumeCredit(data);
     this.logger.log(
       `Batch v2 job ${data.batchJobId} (index ${data.jobIndex}) completed successfully`,
     );

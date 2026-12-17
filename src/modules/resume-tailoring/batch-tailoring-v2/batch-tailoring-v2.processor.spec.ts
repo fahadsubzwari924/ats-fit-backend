@@ -229,6 +229,15 @@ describe('BatchTailoringV2Processor stages and outcome (J4)', () => {
     });
   });
 
+  it('sends job_completed before run_completed', async () => {
+    const { runEventNames, run } = setup(generateWithStages);
+    await run();
+    const names = runEventNames();
+    expect(names.indexOf(TAILORING_RUN_SSE_EVENTS.JOB_COMPLETED)).toBeLessThan(
+      names.indexOf(TAILORING_RUN_SSE_EVENTS.RUN_COMPLETED),
+    );
+  });
+
   it('a pipeline error fails the job without a credit', async () => {
     const { rateLimitService, runEventNames, run } = setup(() =>
       Promise.reject(new Error('AI overloaded')),

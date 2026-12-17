@@ -86,9 +86,6 @@ export class BatchRunLifecycleService {
       });
     }
 
-    await this.safely('batch_v2.bump_run_counters_failed', ref, () =>
-      this.bumpRunCounters(ref.runId, { failed: 1 }),
-    );
     await this.events.emitBatchEvent(
       ref.runId,
       BATCH_V2_SSE_EVENT_NAMES.JOB_FAILED,
@@ -112,6 +109,10 @@ export class BatchRunLifecycleService {
           ? completedAt.getTime() - startedAt.getTime()
           : null,
       },
+    );
+    // Counted after its events, so run_completed always comes last.
+    await this.safely('batch_v2.bump_run_counters_failed', ref, () =>
+      this.bumpRunCounters(ref.runId, { failed: 1 }),
     );
     await this.safely('batch_v2.maybe_finish_failed', ref, () =>
       this.finishRunIfDone(ref.runId),
