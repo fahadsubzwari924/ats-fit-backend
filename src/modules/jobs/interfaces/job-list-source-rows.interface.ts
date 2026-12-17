@@ -4,6 +4,8 @@ import type { WorkMode } from '../../job-application/enums/work-mode.enum';
 import type { InterviewStage } from '../../job-application/enums/interview-stage.enum';
 import type { InterviewOutcome } from '../../job-application/enums/interview-outcome.enum';
 import type { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+import type { JobRelevanceEngine } from '../../job-relevance/enums/job-relevance-engine.enum';
+import type { JobRelevanceDimensionLabel } from '../../job-relevance/enums/job-relevance-dimension-label.enum';
 
 /**
  * Light projection of one job (no big text columns) with its latest
@@ -26,6 +28,9 @@ export interface JobListRow {
   archivedAt: Date | null;
   fitScore: number | null;
   fitVerdict: JobRelevanceVerdict | null;
+  /** Stored fit's engine and tech-stack label: they decide its band too. */
+  fitEngine: JobRelevanceEngine | null;
+  fitTechStackLabel: JobRelevanceDimensionLabel | null;
   generationId: string | null;
   generationCreatedAt: Date | null;
   generationTemplateId: string | null;

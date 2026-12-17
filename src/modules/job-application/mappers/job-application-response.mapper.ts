@@ -1,5 +1,6 @@
 import type { JobApplication } from '../../../database/entities/job-application.entity';
 import type { JobApplicationResponseDto } from '../dtos/job-application-response.dto';
+import { withFitBand } from '../../job-relevance/utils/fit-band.util';
 
 /** Maps a job_applications row to the public response shape. */
 export function mapJobApplicationToResponse(
@@ -48,7 +49,10 @@ export function mapJobApplicationToResponse(
     attachments: application.attachments,
     status_history: application.status_history,
     metadata: application.metadata,
-    fit_result: application.fit_result ?? null,
+    // Stored fits of any age get the current band (J7).
+    fit_result: application.fit_result
+      ? withFitBand(application.fit_result)
+      : null,
     fit_checked_at: application.fit_checked_at ?? null,
     archived_at: application.archived_at ?? null,
     created_at: application.created_at,

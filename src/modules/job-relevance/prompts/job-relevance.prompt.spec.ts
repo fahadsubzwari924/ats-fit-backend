@@ -1,5 +1,10 @@
 import { JOB_RELEVANCE_CONSTANTS } from '../constants/job-relevance.constants';
-import { RELEVANCE_TOOL, buildJobBlock } from './job-relevance.prompt';
+import {
+  RELEVANCE_TOOL,
+  RUBRIC_SYSTEM_BLOCK,
+  buildJobBlock,
+} from './job-relevance.prompt';
+import { FIT_REASON_MAX_LENGTH } from '../constants/fit-reason.constants';
 
 describe('buildJobBlock', () => {
   const jd = 'We are hiring a backend engineer to build APIs in Node.js.';
@@ -40,5 +45,21 @@ describe('RELEVANCE_TOOL schema', () => {
     expect(properties.companyName.maxLength).toBe(
       JOB_RELEVANCE_CONSTANTS.JOB_DETAILS.MAX_LENGTH,
     );
+  });
+});
+
+describe('RELEVANCE_TOOL dimensions (J7)', () => {
+  it('requires a capped one-sentence reason on every dimension', () => {
+    const { dimensions } = RELEVANCE_TOOL.input_schema.properties;
+    for (const name of ['techStack', 'roleType', 'experienceLevel'] as const) {
+      const schema = dimensions.properties[name];
+      expect(schema.required).toContain('reason');
+      expect(schema.properties.reason.maxLength).toBe(FIT_REASON_MAX_LENGTH);
+    }
+  });
+
+  it('asks for the verdict on the Strong / Good / Not recommended lines', () => {
+    expect(RUBRIC_SYSTEM_BLOCK).toContain('score < 65 -> "low"');
+    expect(RUBRIC_SYSTEM_BLOCK).toContain('score < 80 -> "medium"');
   });
 });

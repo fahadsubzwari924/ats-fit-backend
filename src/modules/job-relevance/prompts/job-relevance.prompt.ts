@@ -1,10 +1,29 @@
 import { JOB_RELEVANCE_CONSTANTS } from '../constants/job-relevance.constants';
 import { JobRelevanceDimensionLabel } from '../enums/job-relevance-dimension-label.enum';
 import { JobRelevanceVerdict } from '../enums/job-relevance-verdict.enum';
+import { SCORE_BAND_THRESHOLDS } from '../../../shared/constants/score-band.constants';
+import { FIT_REASON_MAX_LENGTH } from '../constants/fit-reason.constants';
 
 const VERDICT_VALUES = Object.values(JobRelevanceVerdict);
 const LABEL_VALUES = Object.values(JobRelevanceDimensionLabel);
 const JOB_DETAILS_MAX_LENGTH = JOB_RELEVANCE_CONSTANTS.JOB_DETAILS.MAX_LENGTH;
+const { STRONG_MIN, GOOD_MIN } = SCORE_BAND_THRESHOLDS;
+
+/** One dimension: score, label and a one-sentence reason the user reads (J7). */
+const DIMENSION_SCHEMA = {
+  type: 'object',
+  required: ['score', 'label', 'reason'],
+  properties: {
+    score: { type: 'integer', minimum: 0, maximum: 100 },
+    label: { type: 'string', enum: LABEL_VALUES },
+    reason: {
+      type: 'string',
+      maxLength: FIT_REASON_MAX_LENGTH,
+      description:
+        'One short sentence (at most 15 words) telling the candidate why this part scored as it did. Name the concrete skills, role or years. Address the candidate as "you". No numbers from the score, no label words.',
+    },
+  },
+};
 
 export const RELEVANCE_TOOL = {
   name: JOB_RELEVANCE_CONSTANTS.LLM.TOOL_NAME,
@@ -54,30 +73,9 @@ export const RELEVANCE_TOOL = {
         type: 'object',
         required: ['techStack', 'roleType', 'experienceLevel'],
         properties: {
-          techStack: {
-            type: 'object',
-            required: ['score', 'label'],
-            properties: {
-              score: { type: 'integer', minimum: 0, maximum: 100 },
-              label: { type: 'string', enum: LABEL_VALUES },
-            },
-          },
-          roleType: {
-            type: 'object',
-            required: ['score', 'label'],
-            properties: {
-              score: { type: 'integer', minimum: 0, maximum: 100 },
-              label: { type: 'string', enum: LABEL_VALUES },
-            },
-          },
-          experienceLevel: {
-            type: 'object',
-            required: ['score', 'label'],
-            properties: {
-              score: { type: 'integer', minimum: 0, maximum: 100 },
-              label: { type: 'string', enum: LABEL_VALUES },
-            },
-          },
+          techStack: DIMENSION_SCHEMA,
+          roleType: DIMENSION_SCHEMA,
+          experienceLevel: DIMENSION_SCHEMA,
         },
       },
       strengths: {
@@ -139,10 +137,20 @@ export const RUBRIC_SYSTEM_BLOCK = `You are a job-fit analyst. Score how well a 
   Step 4 — Score roleType and experienceLevel.
     label per dimension: <${JOB_RELEVANCE_CONSTANTS.DIMENSION_LABEL_THRESHOLDS.MISMATCH_MAX + 1} ${JobRelevanceDimensionLabel.MISMATCH}, ${JOB_RELEVANCE_CONSTANTS.DIMENSION_LABEL_THRESHOLDS.MISMATCH_MAX + 1}-${JOB_RELEVANCE_CONSTANTS.DIMENSION_LABEL_THRESHOLDS.PARTIAL_MAX} ${JobRelevanceDimensionLabel.PARTIAL}, >${JOB_RELEVANCE_CONSTANTS.DIMENSION_LABEL_THRESHOLDS.PARTIAL_MAX} ${JobRelevanceDimensionLabel.ALIGNED}.
 
+  Step 4b — One reason per dimension.
+    For techStack, roleType and experienceLevel write \`reason\`: one short,
+    plain sentence (at most 15 words) the candidate will read next to the
+    score. Say what drove it, naming the concrete skills, role or years, and
+    address the candidate as "you". Examples:
+      techStack: "You have Node.js and AWS, but not the Kubernetes this job requires."
+      roleType: "Your recent roles are backend engineering, like this one."
+      experienceLevel: "The job asks for 7+ years; your resume shows about 4."
+    Do not repeat the score or the label, and do not invent facts.
+
   Step 5 — Composite score and verdict.
     Weights: techStack ${JOB_RELEVANCE_CONSTANTS.DIMENSION_WEIGHTS.TECH_STACK * 100}%, roleType ${JOB_RELEVANCE_CONSTANTS.DIMENSION_WEIGHTS.ROLE_TYPE * 100}%, experienceLevel ${JOB_RELEVANCE_CONSTANTS.DIMENSION_WEIGHTS.EXPERIENCE_LEVEL * 100}%.
     score = round(weighted sum).
-    verdict: score <= ${JOB_RELEVANCE_CONSTANTS.THRESHOLDS.LOW_MAX} -> "${JobRelevanceVerdict.LOW}"; score <= ${JOB_RELEVANCE_CONSTANTS.THRESHOLDS.MEDIUM_MAX} -> "${JobRelevanceVerdict.MEDIUM}"; otherwise -> "${JobRelevanceVerdict.HIGH}".
+    verdict: score < ${GOOD_MIN} -> "${JobRelevanceVerdict.LOW}"; score < ${STRONG_MIN} -> "${JobRelevanceVerdict.MEDIUM}"; otherwise -> "${JobRelevanceVerdict.HIGH}".
 
   Step 6 — Strengths.
     Up to 3 entries naming the specific technologies and role aspects the

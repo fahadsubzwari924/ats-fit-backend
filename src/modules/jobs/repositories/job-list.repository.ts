@@ -63,6 +63,11 @@ export class JobListRepository {
       .addSelect('ja.archived_at', 'archivedAt')
       .addSelect(`(ja.fit_result->>'score')::float`, 'fitScore')
       .addSelect(`ja.fit_result->>'verdict'`, 'fitVerdict')
+      .addSelect(`ja.fit_result->>'engine'`, 'fitEngine')
+      .addSelect(
+        `ja.fit_result->'dimensions'->'techStack'->>'label'`,
+        'fitTechStackLabel',
+      )
       .addSelect('rg.id', 'generationId')
       .addSelect('rg.created_at', 'generationCreatedAt')
       .addSelect('rg.template_id', 'generationTemplateId')
