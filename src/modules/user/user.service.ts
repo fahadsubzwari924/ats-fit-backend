@@ -120,8 +120,8 @@ export class UserService {
 
   /**
    * Upgrade user to premium plan when subscription payment succeeds.
-   * Also resets all usage-tracking counters for the current period so the
-   * user starts their new billing cycle with zero usage.
+   * Also starts this UTC month's credits over (the old usage rows are kept
+   * as history, marked `reset_at`), so Pro starts with zero usage.
    */
   async upgradeToPremium(userId: string): Promise<void> {
     await this.userRepository.update(userId, { plan: UserPlan.PREMIUM });
