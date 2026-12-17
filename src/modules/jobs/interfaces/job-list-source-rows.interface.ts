@@ -1,0 +1,54 @@
+import type { ApplicationStatus } from '../../../database/entities/job-application.entity';
+import type { BatchJobState } from '../../../database/entities/batch-tailoring-job.entity';
+import type { WorkMode } from '../../job-application/enums/work-mode.enum';
+import type { InterviewStage } from '../../job-application/enums/interview-stage.enum';
+import type { InterviewOutcome } from '../../job-application/enums/interview-outcome.enum';
+import type { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+
+/**
+ * Light projection of one job (no big text columns) with its latest
+ * generation joined through `job_applications.resume_generation_id`.
+ */
+export interface JobListRow {
+  id: string;
+  jobPosition: string;
+  companyName: string;
+  jobUrl: string | null;
+  workMode: WorkMode | null;
+  location: string | null;
+  status: ApplicationStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  appliedAt: Date | null;
+  followUpDate: Date | null;
+  decisionDeadline: Date | null;
+  applicationDeadline: Date | null;
+  archivedAt: Date | null;
+  fitScore: number | null;
+  fitVerdict: JobRelevanceVerdict | null;
+  generationId: string | null;
+  generationCreatedAt: Date | null;
+  generationTemplateId: string | null;
+  matchScoreBefore: number | null;
+  matchScoreAfter: number | null;
+  hasCoverLetter: boolean | null;
+}
+
+/** One interview of a job: the next upcoming one or the last past one. */
+export interface JobInterviewRow {
+  id: string;
+  jobApplicationId: string;
+  stage: InterviewStage;
+  outcome: InterviewOutcome;
+  scheduledAt: Date | null;
+  happenedAt: Date | null;
+  interviewerName: string | null;
+  isUpcoming: boolean;
+}
+
+/** An in-progress batch v2 tailoring job attached to a job. */
+export interface JobActiveRunRow {
+  jobApplicationId: string;
+  batchJobId: string;
+  state: BatchJobState;
+}
