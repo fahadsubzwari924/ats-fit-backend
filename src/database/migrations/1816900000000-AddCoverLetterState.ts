@@ -12,8 +12,10 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *    `cover_letter_version` (optimistic concurrency for PATCH),
  *    `cover_letter_downloaded_at` (first PDF download).
  *
- * Existing letters become `ready`, version 1. Their write date is unknown,
- * so `cover_letter_generated_at` stays null for them.
+ * Existing letters become `ready`, version 1, written at the generation's
+ * `created_at` (the real write date wasn't stored; owner, 18 Dec 2026), so
+ * they get the timeline's "Cover letter written" event. `created_at` is
+ * zone-less, set by the database, so it is read in the session time zone.
  */
 export class AddCoverLetterState1816900000000 implements MigrationInterface {
   name = 'AddCoverLetterState1816900000000';
@@ -36,7 +38,9 @@ export class AddCoverLetterState1816900000000 implements MigrationInterface {
     `);
     await queryRunner.query(`
       UPDATE "resume_generations"
-         SET "cover_letter_status" = 'ready', "cover_letter_version" = 1
+         SET "cover_letter_status" = 'ready',
+             "cover_letter_version" = 1,
+             "cover_letter_generated_at" = "created_at"::timestamptz
        WHERE "cover_letter" IS NOT NULL
     `);
     await queryRunner.query(`
