@@ -102,6 +102,25 @@ export class TailoredResumePdfStorageService {
     return null;
   }
 
+  /**
+   * Best effort: removes a PDF that was uploaded for a generation that could
+   * not be saved (the account was deleted meanwhile). Never throws.
+   */
+  async deleteGeneratedPdf(key: string | null | undefined): Promise<void> {
+    const bucket = this.getBucketForTailoredPdfs();
+    if (!key || !bucket) return;
+    try {
+      await this.s3Service.deleteObject({
+        bucketName: bucket,
+        key,
+        isKeyLogged: false,
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`[Non-fatal] Tailored PDF cleanup failed: ${msg}`);
+    }
+  }
+
   private sanitizeOwnerSegment(ownerId: string): string {
     const trimmed = (ownerId || 'unknown').trim() || 'unknown';
     return trimmed.replace(/[^a-zA-Z0-9_.\-:@]/g, '_').slice(0, 200);
