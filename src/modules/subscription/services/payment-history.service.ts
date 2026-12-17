@@ -16,6 +16,10 @@ import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { IdValidator } from '../../../shared/validators/id.validator';
 import { redactCustomerPii } from '../utils/redact-customer-pii.util';
 
+/** `parse()`'s placeholder id for a payload with no usable envelope id. */
+const UNKNOWN_EVENT_ID = 'unknown';
+const CENTS_PER_UNIT = 100;
+
 /** A claim older than this is dead (crashed handler / restart) and becomes
  * reclaimable. Stays well below Creem's retry cadence (30s/1m/5m/1h). */
 const CLAIM_STALE_INTERVAL = '2 minutes';
@@ -75,7 +79,12 @@ export class PaymentHistoryService {
   /**
    * Atomic replay gate for the public, unauthenticated payment webhook.
    * Reserves (or recognises as already-owned/duplicate) the `payment_history`
-   * row for `event.gatewayTransactionId` via one conditional UPSERT — see
+   * row for the gateway's EVENT id (`event.eventId`, Creem `evt_...`) via one
+   * conditional UPSERT. Not the transaction id: Creem repeats one
+   * transaction id across `subscription.paid`, `subscription.canceled`,
+   * `refund.created` and `dispute.created`, so keying on it dropped the later
+   * events as duplicates (S3). Creem's automatic retries keep the event id,
+   * so a retried delivery is still recognised. See
    * `1815400000000-AddProcessingClaimedAtToPaymentHistory`. No transaction is
    * held across this call and the caller's handler: claim and
    * `markAsProcessed` are each atomic alone; wrapping the handler (which
@@ -83,18 +92,18 @@ export class PaymentHistoryService {
    * pooled connection for no benefit.
    *
    * `plan` must already be resolved by the caller and passed in (resolved
-   * once, in the controller). Money is sourced only from `plan`, never from
-   * the webhook payload.
+   * once, in the controller). The amount is the one the payload says was
+   * charged/refunded when present (S6), else the plan price.
    */
   async claimPaymentEvent(
     event: NormalizedWebhookEvent,
     user: Pick<User, 'id' | 'email'>,
     plan: SubscriptionPlan | null,
   ): Promise<PaymentClaimResult> {
-    const transactionId = event.gatewayTransactionId;
-    if (!transactionId) {
+    const dedupeKey = event.eventId;
+    if (!dedupeKey || dedupeKey === UNKNOWN_EVENT_ID) {
       throw new BadRequestException(
-        'Webhook event is missing a gateway transaction id',
+        'Webhook event is missing a gateway event id',
         ERROR_CODES.BAD_REQUEST,
       );
     }
@@ -118,8 +127,8 @@ export class PaymentHistoryService {
       INSERT INTO payment_history (
         payment_gateway_transaction_id, amount, currency, status, payment_type,
         user_id, subscription_plan_id, payment_gateway_response, customer_email,
-        is_test_mode, metadata, processing_claimed_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, now())
+        is_test_mode, metadata, event_type, processing_claimed_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12, now())
       ON CONFLICT (payment_gateway_transaction_id)
       DO UPDATE SET processing_claimed_at = now()
       WHERE payment_history.processed_at IS NULL
@@ -130,7 +139,7 @@ export class PaymentHistoryService {
       RETURNING id, (xmax = 0) AS inserted
       `,
         [
-          transactionId,
+          dedupeKey,
           amount,
           currency,
           status,
@@ -141,18 +150,19 @@ export class PaymentHistoryService {
           event.customerEmail ?? null,
           event.isTestMode,
           metadata ? JSON.stringify(metadata) : null,
+          event.rawType,
         ],
       );
 
     if (claimRows.length === 0) {
-      const existing = await this.findByExternalPaymentId(transactionId);
+      const existing = await this.findByExternalPaymentId(dedupeKey);
       if (!existing) {
         // The UPSERT reported a conflict (0 rows) but no row now exists for
         // this transaction id — should be unreachable. Fail loudly rather
         // than fabricate a row; a wrong "duplicate" here would silently drop
         // a legitimate event.
         this.logger.error(
-          `Claim conflict for transaction ${transactionId} could not be resolved to an existing row`,
+          `Claim conflict for event ${dedupeKey} could not be resolved to an existing row`,
         );
         throw new InternalServerErrorException(
           'Payment history claim conflict could not be resolved',
@@ -175,20 +185,25 @@ export class PaymentHistoryService {
   }
 
   /**
-   * `payment_history.amount`/`currency` are the plan's list price, not the
-   * charged price — discounts and grandfathered pricing make them diverge.
-   * This is not a ledger; Creem is authoritative for disputes, refunds, and
-   * tax. Sourcing from our own `subscription_plans` row (rather than the
-   * webhook payload, which does not reliably carry price) avoids persisting
-   * an attacker- or provider-quirk-controlled amount into a financial table.
+   * S6: the amount the payload says was charged (or refunded / disputed),
+   * converted from cents, so founding-rate and discounted prices show as
+   * paid. Events without one (`past_due`, `unpaid`, cancel/update events)
+   * fall back to the plan's list price. Creem stays authoritative for tax
+   * and disputes; this is not a ledger.
    */
   private resolveAmountAndCurrency(
     plan: SubscriptionPlan | null,
     event: NormalizedWebhookEvent,
   ): { amount: number; currency: string } {
+    if (event.amountCents !== undefined && event.currency) {
+      return {
+        amount: event.amountCents / CENTS_PER_UNIT,
+        currency: event.currency,
+      };
+    }
     if (!plan) {
       this.logger.error(
-        `No subscription plan resolved for transaction ${event.gatewayTransactionId} ` +
+        `No subscription plan resolved for event ${event.eventId} ` +
           `(gatewayProductId=${event.gatewayProductId}) — recording amount=0`,
       );
       return { amount: 0, currency: Currency.USD };

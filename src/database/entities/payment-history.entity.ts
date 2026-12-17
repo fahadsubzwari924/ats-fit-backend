@@ -15,11 +15,31 @@ import { SubscriptionPlan } from './subscription-plan.entity';
 @Entity('payment_history')
 @Index(['user_id', 'status'])
 @Index(['subscription_plan_id', 'created_at'])
+@Index('IDX_payment_history_user_event_type_created', [
+  'user_id',
+  'event_type',
+  'created_at',
+])
 export class PaymentHistory {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   /**
+   * The gateway's raw event name (Creem `eventType`, e.g. `subscription.paid`,
+   * `refund.created`). Set on every insert; backfilled by
+   * `1816200000000-AddEventTypeToPaymentHistory`. NULL only for old rows
+   * whose stored payload had no event name.
+   */
+  @Column({ name: 'event_type', type: 'varchar', nullable: true })
+  event_type: string | null;
+
+  /**
+   * Holds the webhook DEDUPE KEY, which is the gateway's event id (Creem
+   * `evt_...`) for every row written since S3, not a transaction id: one
+   * Creem transaction appears on several events (paid, canceled, refund,
+   * dispute), so keying on it dropped later events as duplicates. Older
+   * rows keep the transaction/order id they were written with.
+   *
    * Unique by design: this is the atomic replay gate for the public webhook
    * endpoint (`INSERT ... ON CONFLICT (payment_gateway_transaction_id)`).
    * The `unique: true` here must stay in sync with the DB constraint
