@@ -2,7 +2,7 @@ import { InjectQueue } from '@nestjs/bull';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JobRelevanceService } from '../../job-relevance/job-relevance.service';
-import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+import { isLowFit } from '../../job-relevance/utils/fit-band.util';
 import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
 import type { JobRelevanceProfileSource } from '../../job-relevance/interfaces/job-relevance-input.interface';
 import { ResumeProfileEnrichmentService } from '../services/resume-profile-enrichment.service';
@@ -95,9 +95,8 @@ export class BatchTailoringV2Service {
         args.userContext,
         args.jobs,
       );
-      const hasLowFit = relevances.some(
-        (r) => r.verdict === JobRelevanceVerdict.LOW,
-      );
+      // Same rule as /generate: the Not recommended band (below 65).
+      const hasLowFit = relevances.some((relevance) => isLowFit(relevance));
       if (hasLowFit) {
         return {
           kind: 'low_fit_warning',

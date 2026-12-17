@@ -14,7 +14,9 @@ const userContext: UserContext = {
 describe('BatchTailoringV2Service low-fit preflight', () => {
   it('scores each job with the full user context and the active extract id', async () => {
     const jobRelevanceService = {
-      score: jest.fn().mockResolvedValue({ verdict: JobRelevanceVerdict.LOW }),
+      score: jest
+        .fn()
+        .mockResolvedValue({ score: 30, verdict: JobRelevanceVerdict.LOW }),
     };
     const enrichmentService = {
       getProfileForUser: jest.fn().mockResolvedValue({
@@ -101,5 +103,38 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
     );
     expect(jobRelevanceService.score).not.toHaveBeenCalled();
     expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('warns for a Not recommended score even when the verdict says medium', async () => {
+    const service = new BatchTailoringV2Service(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        score: jest.fn().mockResolvedValue({
+          score: 60,
+          verdict: JobRelevanceVerdict.MEDIUM,
+        }),
+      } as never,
+      { getProfileForUser: jest.fn().mockResolvedValue(null) } as never,
+      { assertOwnedJob: jest.fn() } as never,
+      {} as never,
+    );
+
+    const outcome = await service.enqueueBatch({
+      userContext,
+      jobs: [
+        {
+          jobPosition: 'Engineer',
+          companyName: 'Acme',
+          jobDescription: 'Build things',
+        },
+      ],
+      templateId: 'template-1',
+    });
+
+    expect(outcome.kind).toBe('low_fit_warning');
   });
 });
