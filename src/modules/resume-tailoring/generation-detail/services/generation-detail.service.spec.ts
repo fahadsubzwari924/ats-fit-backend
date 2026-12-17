@@ -48,10 +48,8 @@ describe('GenerationDetailService (J5)', () => {
   });
 
   it('includes the removed line (TODO 17)', async () => {
-    const detail = await detailServiceWith([generation()]).getDetail(
-      'gen-1',
-      OWNER,
-    );
+    const service = detailServiceWith([generation()]);
+    const detail = await service.getDetail('gen-1', OWNER);
     expect(detail.changes.find((c) => c.id === 'exp0-r2')).toMatchObject({
       kind: GenerationChangeKind.REMOVED,
       original: 'Organised team offsites',
