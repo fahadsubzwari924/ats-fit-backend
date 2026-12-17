@@ -1,7 +1,10 @@
 import { User } from '../../database/entities/user.entity';
 import { PlanSource } from '../enums/plan-source.enum';
 
-export type BetaAccessFields = Pick<User, 'is_beta_user' | 'beta_access_until'>;
+export type PlanSourceUserFields = Pick<
+  User,
+  'plan' | 'is_beta_user' | 'beta_access_until'
+>;
 
 export interface PlanSourceResolution {
   planSource: PlanSource;

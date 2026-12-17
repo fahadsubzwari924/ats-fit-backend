@@ -1,5 +1,8 @@
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
-import { PAID_ACCESS_SUBSCRIPTION_STATUSES } from '../../../shared/constants/subscription-access.constants';
+import {
+  hasPaidAccess,
+  isOverdueCancellation,
+} from '../../../shared/utils/subscription-access.util';
 import { SubscriptionStatus } from '../enums/subscription-status.enum';
 import { SubscriptionOverviewStatus } from '../enums/subscription-overview.enum';
 import {
@@ -14,23 +17,29 @@ const ENDING_STATUSES: readonly SubscriptionStatus[] = [
   SubscriptionStatus.PAST_DUE,
 ];
 
-export function hasPaidAccess(subscription: UserSubscription): boolean {
-  return PAID_ACCESS_SUBSCRIPTION_STATUSES.includes(subscription.status);
-}
-
 /**
  * The subscription the Plan tab is about: the newest one that still gives
  * paid access, otherwise the newest one. `subscriptions` must be newest first.
  */
 export function pickCurrentSubscription(
   subscriptions: UserSubscription[],
+  now: Date,
 ): UserSubscription | null {
-  return subscriptions.find(hasPaidAccess) ?? subscriptions[0] ?? null;
+  return (
+    subscriptions.find((subscription) => hasPaidAccess(subscription, now)) ??
+    subscriptions[0] ??
+    null
+  );
 }
 
 export function toOverviewStatus(
   subscription: UserSubscription | null,
+  now: Date,
 ): SubscriptionOverviewStatus {
+  // The paid period is over even if the `expired` webhook hasn't landed.
+  if (subscription && isOverdueCancellation(subscription, now)) {
+    return SubscriptionOverviewStatus.EXPIRED;
+  }
   switch (subscription?.status) {
     case undefined:
       return SubscriptionOverviewStatus.NONE;
@@ -79,8 +88,8 @@ export function resolveCheckoutEligibility(
 export function buildSubscriptionOverview(
   input: SubscriptionOverviewInput,
 ): SubscriptionOverview {
-  const { subscription, eligibility, planSource, lastCharge } = input;
-  const status = toOverviewStatus(subscription);
+  const { subscription, eligibility, planSource, lastCharge, now } = input;
+  const status = toOverviewStatus(subscription, now);
   const amount = subscription ? Number(subscription.amount) : null;
 
   return {

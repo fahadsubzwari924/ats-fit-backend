@@ -1,3 +1,4 @@
+import { UserPlan } from '../../database/entities/user.entity';
 import { PlanSource } from '../enums/plan-source.enum';
 import { resolvePlanSource } from './plan-source.util';
 
@@ -9,7 +10,11 @@ describe('resolvePlanSource', () => {
   it('active beta without a paid subscription is beta until beta_access_until', () => {
     expect(
       resolvePlanSource(
-        { is_beta_user: true, beta_access_until: future },
+        {
+          plan: UserPlan.FREEMIUM,
+          is_beta_user: true,
+          beta_access_until: future,
+        },
         false,
         now,
       ),
@@ -23,7 +28,11 @@ describe('resolvePlanSource', () => {
   it('a paid subscription wins over active beta', () => {
     expect(
       resolvePlanSource(
-        { is_beta_user: true, beta_access_until: future },
+        {
+          plan: UserPlan.FREEMIUM,
+          is_beta_user: true,
+          beta_access_until: future,
+        },
         true,
         now,
       ),
@@ -37,7 +46,11 @@ describe('resolvePlanSource', () => {
   it('after beta ends the user is free and betaEndedOn is the past date', () => {
     expect(
       resolvePlanSource(
-        { is_beta_user: true, beta_access_until: past },
+        {
+          plan: UserPlan.FREEMIUM,
+          is_beta_user: true,
+          beta_access_until: past,
+        },
         false,
         now,
       ),
@@ -51,7 +64,11 @@ describe('resolvePlanSource', () => {
   it('a user who was never in beta is free with no beta dates', () => {
     expect(
       resolvePlanSource(
-        { is_beta_user: false, beta_access_until: null },
+        {
+          plan: UserPlan.FREEMIUM,
+          is_beta_user: false,
+          beta_access_until: null,
+        },
         false,
         now,
       ),
@@ -65,10 +82,80 @@ describe('resolvePlanSource', () => {
   it('ignores beta_access_until when the user is not flagged as beta', () => {
     expect(
       resolvePlanSource(
-        { is_beta_user: false, beta_access_until: future },
+        {
+          plan: UserPlan.FREEMIUM,
+          is_beta_user: false,
+          beta_access_until: future,
+        },
         false,
         now,
       ).planSource,
     ).toBe(PlanSource.FREE);
+  });
+
+  describe('granted (users.plan = premium without a paid subscription or active beta)', () => {
+    it('is granted', () => {
+      expect(
+        resolvePlanSource(
+          {
+            plan: UserPlan.PREMIUM,
+            is_beta_user: false,
+            beta_access_until: null,
+          },
+          false,
+          now,
+        ),
+      ).toEqual({
+        planSource: PlanSource.GRANTED,
+        betaEndsOn: null,
+        betaEndedOn: null,
+      });
+    });
+
+    it('active beta wins over granted', () => {
+      expect(
+        resolvePlanSource(
+          {
+            plan: UserPlan.PREMIUM,
+            is_beta_user: true,
+            beta_access_until: future,
+          },
+          false,
+          now,
+        ).planSource,
+      ).toBe(PlanSource.BETA);
+    });
+
+    it('a paid subscription wins over granted', () => {
+      expect(
+        resolvePlanSource(
+          {
+            plan: UserPlan.PREMIUM,
+            is_beta_user: false,
+            beta_access_until: null,
+          },
+          true,
+          now,
+        ).planSource,
+      ).toBe(PlanSource.SUBSCRIPTION);
+    });
+
+    it('granted after beta ended: granted, no "beta ended" notice', () => {
+      expect(
+        resolvePlanSource(
+          {
+            plan: UserPlan.PREMIUM,
+            is_beta_user: true,
+            beta_access_until: past,
+          },
+          false,
+          now,
+        ),
+      ).toEqual({
+        planSource: PlanSource.GRANTED,
+        betaEndsOn: null,
+        betaEndedOn: null,
+      });
+    });
   });
 });

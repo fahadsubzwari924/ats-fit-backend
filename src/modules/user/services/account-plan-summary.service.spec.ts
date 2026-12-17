@@ -1,5 +1,9 @@
-import { In, Repository } from 'typeorm';
-import { RegistrationType, User } from '../../../database/entities/user.entity';
+import { In, MoreThan, Repository } from 'typeorm';
+import {
+  RegistrationType,
+  User,
+  UserPlan,
+} from '../../../database/entities/user.entity';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { SubscriptionStatus } from '../../subscription/enums/subscription-status.enum';
 import { PlanSource } from '../../../shared/enums/plan-source.enum';
@@ -26,6 +30,7 @@ function userWith(overrides: Partial<User>): User {
   return Object.assign(new User(), {
     id: 'user-1',
     registration_type: RegistrationType.GENERAL,
+    plan: UserPlan.FREEMIUM,
     is_beta_user: false,
     beta_access_until: null,
     ...overrides,
@@ -60,14 +65,17 @@ describe('AccountPlanSummaryService', () => {
   it('checks paid subscriptions for this user only', async () => {
     await service.summarize(userWith({ id: 'user-9' }), [], now);
     expect(subscriptionRepo.exists).toHaveBeenCalledWith({
-      where: {
-        user_id: 'user-9',
-        status: In([
-          SubscriptionStatus.ACTIVE,
-          SubscriptionStatus.SCHEDULED_CANCEL,
-          SubscriptionStatus.PAST_DUE,
-        ]),
-      },
+      where: [
+        {
+          user_id: 'user-9',
+          status: In([SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE]),
+        },
+        {
+          user_id: 'user-9',
+          status: SubscriptionStatus.SCHEDULED_CANCEL,
+          ends_at: MoreThan(now),
+        },
+      ],
     });
   });
 
@@ -113,6 +121,15 @@ describe('AccountPlanSummaryService', () => {
       planSource: PlanSource.FREE,
       betaEndsOn: null,
     });
+  });
+
+  it('premium user with no paid subscription and no active beta: granted', async () => {
+    const summary = await service.summarize(
+      userWith({ plan: UserPlan.PREMIUM }),
+      [],
+      now,
+    );
+    expect(summary.planSource).toBe(PlanSource.GRANTED);
   });
 
   it('credits reset at 00:00 UTC on the 1st of next month', async () => {

@@ -60,4 +60,5 @@ export interface SubscriptionOverviewInput {
   planSource: PlanSourceResolution;
   lastCharge: ChargeRecord | null;
   lastFailedCharge: ChargeRecord | null;
+  now: Date;
 }

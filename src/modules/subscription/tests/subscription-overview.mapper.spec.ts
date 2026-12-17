@@ -50,11 +50,12 @@ function subscriptionRow(
 function overviewOf(row: UserSubscription | null) {
   const rows = row ? [row] : [];
   return buildSubscriptionOverview({
-    subscription: pickCurrentSubscription(rows),
+    subscription: pickCurrentSubscription(rows, now),
     eligibility: resolveCheckoutEligibility(rows, now),
     planSource: freePlanSource,
     lastCharge: null,
     lastFailedCharge: null,
+    now,
   });
 }
 
@@ -133,6 +134,7 @@ describe('subscription overview mapper', () => {
         amount: 12,
         outcome: ChargeOutcome.FAILED,
       },
+      now,
     });
     expect(overview.paymentFailed).toEqual({ amount: 12, date: failedAt });
     expect(overview.lastPayment).toEqual({
@@ -189,7 +191,7 @@ describe('subscription overview mapper', () => {
       status: SubscriptionStatus.EXPIRED,
       is_active: false,
     });
-    expect(pickCurrentSubscription([newerExpired, paid])?.id).toBe('paid');
+    expect(pickCurrentSubscription([newerExpired, paid], now)?.id).toBe('paid');
   });
 
   it('a scheduled cancel that has already passed its end no longer blocks checkout', () => {
@@ -202,5 +204,46 @@ describe('subscription overview mapper', () => {
       canStartCheckout: true,
       canStartAgainOn: null,
     });
+  });
+
+  it('overdue scheduled cancel (expired webhook not yet in): expired, ended at ends_at, checkout allowed', () => {
+    const endedAt = new Date('2026-12-15T00:00:00Z');
+    const row = subscriptionRow({
+      status: SubscriptionStatus.SCHEDULED_CANCEL,
+      is_active: true,
+      is_cancelled: true,
+      ends_at: endedAt,
+    });
+    expect(overviewOf(row)).toMatchObject({
+      status: SubscriptionOverviewStatus.EXPIRED,
+      renewsOn: null,
+      endsOn: endedAt,
+      nextChargeAmount: null,
+      canStartCheckout: true,
+      canStartAgainOn: null,
+    });
+  });
+
+  it('an overdue scheduled cancel does not outrank a newer expired row as the current one', () => {
+    const overdue = subscriptionRow({
+      id: 'overdue',
+      status: SubscriptionStatus.SCHEDULED_CANCEL,
+      is_cancelled: true,
+      ends_at: new Date('2026-12-15T00:00:00Z'),
+    });
+    const newer = subscriptionRow({
+      id: 'newer',
+      status: SubscriptionStatus.EXPIRED,
+      is_active: false,
+    });
+    expect(pickCurrentSubscription([newer, overdue], now)?.id).toBe('newer');
+  });
+
+  it('a past_due row past its ends_at is left as past_due', () => {
+    const row = subscriptionRow({
+      status: SubscriptionStatus.PAST_DUE,
+      ends_at: new Date('2026-12-15T00:00:00Z'),
+    });
+    expect(overviewOf(row).status).toBe(SubscriptionOverviewStatus.PAST_DUE);
   });
 });

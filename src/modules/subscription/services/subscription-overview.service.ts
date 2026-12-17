@@ -14,9 +14,9 @@ import {
   ChargeRecord,
   SubscriptionOverview,
 } from '../interfaces/subscription-overview.interface';
+import { hasPaidAccess } from '../../../shared/utils/subscription-access.util';
 import {
   buildSubscriptionOverview,
-  hasPaidAccess,
   pickCurrentSubscription,
   resolveCheckoutEligibility,
 } from '../utils/subscription-overview.mapper';
@@ -75,15 +75,16 @@ export class SubscriptionOverviewService {
     ]);
 
     return buildSubscriptionOverview({
-      subscription: pickCurrentSubscription(subscriptions),
+      subscription: pickCurrentSubscription(subscriptions, now),
       eligibility: resolveCheckoutEligibility(subscriptions, now),
       planSource: resolvePlanSource(
         user,
-        subscriptions.some(hasPaidAccess),
+        subscriptions.some((subscription) => hasPaidAccess(subscription, now)),
         now,
       ),
       lastCharge,
       lastFailedCharge,
+      now,
     });
   }
 

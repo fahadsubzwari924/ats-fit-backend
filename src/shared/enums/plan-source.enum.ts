@@ -1,9 +1,11 @@
 /**
- * Where a user's current plan comes from. A paid subscription always wins
- * over beta access; a user with neither is on the free plan.
+ * Where a user's current plan comes from. Precedence: paid subscription >
+ * active beta > granted (`users.plan = premium` for another reason, e.g. a
+ * manual grant) > free.
  */
 export enum PlanSource {
   SUBSCRIPTION = 'subscription',
   BETA = 'beta',
+  GRANTED = 'granted',
   FREE = 'free',
 }

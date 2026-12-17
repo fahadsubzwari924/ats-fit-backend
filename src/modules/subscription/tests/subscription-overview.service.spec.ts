@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { PaymentHistory } from '../../../database/entities/payment-history.entity';
-import { User } from '../../../database/entities/user.entity';
+import { User, UserPlan } from '../../../database/entities/user.entity';
 import { PlanSource } from '../../../shared/enums/plan-source.enum';
 import { UserService } from '../../user/user.service';
 import { SubscriptionOverviewService } from '../services/subscription-overview.service';
@@ -62,6 +62,7 @@ describe('SubscriptionOverviewService', () => {
   function givenUser(user: Partial<User>) {
     userService.getUserById.mockResolvedValue({
       id: 'user-1',
+      plan: UserPlan.FREEMIUM,
       is_beta_user: false,
       beta_access_until: null,
       ...user,
@@ -180,6 +181,38 @@ describe('SubscriptionOverviewService', () => {
       date: paidAt,
       amount: 12,
       status: ChargeOutcome.PAID,
+    });
+  });
+
+  it('premium user with no subscription and no active beta: granted, none, checkout allowed', async () => {
+    givenUser({ plan: UserPlan.PREMIUM });
+
+    expect(await service.getOverview('user-1', now)).toMatchObject({
+      status: SubscriptionOverviewStatus.NONE,
+      planSource: PlanSource.GRANTED,
+      billingCycle: null,
+      amount: null,
+      nextChargeAmount: null,
+      canStartCheckout: true,
+      canStartAgainOn: null,
+    });
+  });
+
+  it('overdue scheduled cancel no longer counts as paid access', async () => {
+    givenUser({});
+    subscriptionRepo.find.mockResolvedValue([
+      Object.assign(activeRow('user-1'), {
+        status: SubscriptionStatus.SCHEDULED_CANCEL,
+        is_cancelled: true,
+        ends_at: new Date('2026-12-16T00:00:00Z'),
+      }),
+    ]);
+
+    expect(await service.getOverview('user-1', now)).toMatchObject({
+      status: SubscriptionOverviewStatus.EXPIRED,
+      planSource: PlanSource.FREE,
+      canStartCheckout: true,
+      canStartAgainOn: null,
     });
   });
 

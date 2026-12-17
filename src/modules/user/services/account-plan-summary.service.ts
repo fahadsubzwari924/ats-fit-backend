@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, MoreThan, Repository } from 'typeorm';
 import { RegistrationType, User } from '../../../database/entities/user.entity';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { FeatureType } from '../../../database/entities/usage-tracking.entity';
 import { IFeatureUsage } from '../../../shared/interfaces';
-import { PAID_ACCESS_SUBSCRIPTION_STATUSES } from '../../../shared/constants/subscription-access.constants';
+import {
+  CANCELLING_STATUS,
+  OPEN_ENDED_PAID_STATUSES,
+} from '../../../shared/constants/subscription-access.constants';
 import { FEATURE_LABELS } from '../../../shared/constants/feature-labels.constants';
 import { resolvePlanSource } from '../../../shared/utils/plan-source.util';
 import { nextCreditsResetDate } from '../../../shared/utils/credits-reset.util';
@@ -31,11 +34,16 @@ export class AccountPlanSummaryService {
     featureUsage: IFeatureUsage[],
     now: Date = new Date(),
   ): Promise<AccountPlanSummary> {
+    // Same rule as `hasPaidAccess`: a cancelling row counts only until ends_at.
     const hasPaidSubscription = await this.userSubscriptionRepository.exists({
-      where: {
-        user_id: user.id,
-        status: In([...PAID_ACCESS_SUBSCRIPTION_STATUSES]),
-      },
+      where: [
+        { user_id: user.id, status: In([...OPEN_ENDED_PAID_STATUSES]) },
+        {
+          user_id: user.id,
+          status: CANCELLING_STATUS,
+          ends_at: MoreThan(now),
+        },
+      ],
     });
     const { planSource, betaEndsOn } = resolvePlanSource(
       user,
