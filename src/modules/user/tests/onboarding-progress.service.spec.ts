@@ -4,6 +4,8 @@ import { User } from '../../../database/entities/user.entity';
 import { OnboardingStep } from '../../../shared/enums/onboarding-step.enum';
 import { UserService } from '../user.service';
 import { OnboardingProgressService } from '../services/onboarding-progress.service';
+import { ResumeFileRepository } from '../repositories/resume-file.repository';
+import { ERROR_CODES } from '../../../shared/constants/error-codes';
 
 describe('OnboardingProgressService', () => {
   let service: OnboardingProgressService;
@@ -11,6 +13,7 @@ describe('OnboardingProgressService', () => {
   let set: jest.Mock;
   let where: jest.Mock;
   let getCurrentUser: jest.Mock;
+  let hasActiveFile: jest.Mock;
 
   beforeEach(async () => {
     findOne = jest.fn();
@@ -23,6 +26,7 @@ describe('OnboardingProgressService', () => {
       execute: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     getCurrentUser = jest.fn().mockResolvedValue({ id: 'u1' });
+    hasActiveFile = jest.fn().mockResolvedValue(true);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -32,6 +36,7 @@ describe('OnboardingProgressService', () => {
           useValue: { findOne, createQueryBuilder: () => queryBuilder },
         },
         { provide: UserService, useValue: { getCurrentUser } },
+        { provide: ResumeFileRepository, useValue: { hasActiveFile } },
       ],
     }).compile();
     service = module.get(OnboardingProgressService);
@@ -83,5 +88,81 @@ describe('OnboardingProgressService', () => {
     await expect(
       service.moveToStep('missing', OnboardingStep.READING),
     ).rejects.toThrow('User not found');
+  });
+
+  describe('an active resume is required to complete onboarding', () => {
+    const expectResumeRequired = async (work: Promise<unknown>) => {
+      await expect(work).rejects.toMatchObject({
+        status: 409,
+        response: {
+          errorCode: ERROR_CODES.ONBOARDING_RESUME_REQUIRED,
+          message: 'Upload your resume before finishing onboarding.',
+        },
+      });
+      expect(set).not.toHaveBeenCalled();
+    };
+
+    it('refuses "Looks right" (review -> numbers) without an active resume', async () => {
+      storedStep(OnboardingStep.REVIEW);
+      hasActiveFile.mockResolvedValue(false);
+
+      await expectResumeRequired(
+        service.moveToStep('u1', OnboardingStep.NUMBERS),
+      );
+      expect(hasActiveFile).toHaveBeenCalledWith('u1');
+    });
+
+    it('refuses the legacy complete endpoint without an active resume', async () => {
+      storedStep(OnboardingStep.UPLOAD);
+      hasActiveFile.mockResolvedValue(false);
+
+      await expectResumeRequired(service.completeOnboarding('u1'));
+    });
+
+    it('still lets Setup go back and forth without a resume', async () => {
+      storedStep(OnboardingStep.REVIEW);
+      hasActiveFile.mockResolvedValue(false);
+
+      await service.moveToStep('u1', OnboardingStep.UPLOAD);
+
+      expect(hasActiveFile).not.toHaveBeenCalled();
+      expect(set).toHaveBeenCalledWith({
+        onboarding_step: OnboardingStep.UPLOAD,
+      });
+    });
+
+    it('does not re-check after onboarding is already completed', async () => {
+      storedStep(OnboardingStep.NUMBERS);
+      hasActiveFile.mockResolvedValue(false);
+
+      await service.moveToStep('u1', OnboardingStep.READY);
+
+      expect(hasActiveFile).not.toHaveBeenCalled();
+      expect(set.mock.calls[0][0].onboarding_step).toBe(OnboardingStep.READY);
+    });
+  });
+
+  describe('completeOnboarding (legacy PATCH /users/onboarding/complete)', () => {
+    it('moves to done, marks onboarding completed and keeps the first completion time', async () => {
+      storedStep(OnboardingStep.READING);
+
+      await service.completeOnboarding('u1');
+
+      const values = set.mock.calls[0][0];
+      expect(values.onboarding_step).toBe(OnboardingStep.DONE);
+      expect(values.onboarding_completed).toBe(true);
+      expect(values.onboarding_completed_at()).toBe(
+        'COALESCE("onboarding_completed_at", now())',
+      );
+    });
+
+    it('changes nothing when onboarding is already done', async () => {
+      storedStep(OnboardingStep.DONE);
+
+      await service.completeOnboarding('u1');
+
+      expect(set).not.toHaveBeenCalled();
+      expect(getCurrentUser).toHaveBeenCalledWith('u1');
+    });
   });
 });

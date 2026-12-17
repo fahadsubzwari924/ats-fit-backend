@@ -100,6 +100,20 @@ export class InternalServerErrorException<
   }
 }
 
+// Conflict Exception (HTTP 409): the request clashes with the current state
+export class ConflictException<
+  TDetails = Record<string, unknown>,
+> extends CustomHttpException<TDetails> {
+  constructor(
+    message = 'Request conflicts with the current state',
+    errorCode: ErrorCode = ERROR_CODES.CONFLICT,
+    errors?: ErrorDetailDto[],
+    details?: TDetails | null,
+  ) {
+    super({ message, errorCode, errors, details }, HttpStatus.CONFLICT);
+  }
+}
+
 // Too Many Requests Exception (HTTP 429)
 export class TooManyRequestsException<
   TDetails = Record<string, unknown>,

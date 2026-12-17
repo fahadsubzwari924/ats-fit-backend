@@ -9,17 +9,9 @@ import { BetaEntitlementService } from '../../beta-access/services/beta-entitlem
 import { AccountPlanSummaryService } from '../services/account-plan-summary.service';
 import { OnboardingStep } from '../../../shared/enums/onboarding-step.enum';
 
-const mockOnboardingUpdate = {
-  update: jest.fn().mockReturnThis(),
-  set: jest.fn().mockReturnThis(),
-  where: jest.fn().mockReturnThis(),
-  execute: jest.fn().mockResolvedValue({ affected: 1 }),
-};
-
 const mockUserRepository = () => ({
   findOne: jest.fn(),
   update: jest.fn(),
-  createQueryBuilder: jest.fn(() => mockOnboardingUpdate),
 });
 
 const mockUserSubscriptionRepository = () => ({
@@ -237,24 +229,6 @@ describe('UserService', () => {
         },
       ]);
       expect(JSON.stringify(me)).not.toContain('amazonaws');
-    });
-  });
-
-  describe('markOnboardingComplete (legacy PATCH /users/onboarding/complete)', () => {
-    it('marks onboarding done, moves the step to done and keeps the first completion time', async () => {
-      jest.spyOn(service, 'getCurrentUser').mockResolvedValue({} as never);
-
-      await service.markOnboardingComplete('user-1');
-
-      const values = mockOnboardingUpdate.set.mock.calls[0][0];
-      expect(values.onboarding_completed).toBe(true);
-      expect(values.onboarding_step).toBe(OnboardingStep.DONE);
-      expect(values.onboarding_completed_at()).toBe(
-        'COALESCE("onboarding_completed_at", now())',
-      );
-      expect(mockOnboardingUpdate.where).toHaveBeenCalledWith('id = :userId', {
-        userId: 'user-1',
-      });
     });
   });
 
