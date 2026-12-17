@@ -161,7 +161,12 @@ describe('SubscriptionService (integration, live Postgres)', () => {
     await dataSource.destroy();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Each test starts with no subscriptions for the shared users: another
+    // test's active row would otherwise count as "still paying" and stop a
+    // downgrade (the guard in downgradeUnlessOtherPaidAccess).
+    await userSubscriptionRepo.delete({ user_id: testUser.id });
+    await userSubscriptionRepo.delete({ user_id: otherUser.id });
     mockUserService = {
       upgradeToPremium: jest.fn().mockResolvedValue(undefined),
       downgradeToFreemium: jest.fn().mockResolvedValue(undefined),

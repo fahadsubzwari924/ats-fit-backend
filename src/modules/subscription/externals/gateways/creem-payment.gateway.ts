@@ -15,6 +15,7 @@ import { NormalizedWebhookEvent } from '../interfaces/normalized-webhook-event.i
 import {
   CreemService,
   CreateCreemCheckoutSessionOptions,
+  CancelSubscriptionMode,
 } from '../services/creem.service';
 import {
   CreemSubscription,
@@ -211,15 +212,18 @@ export class CreemPaymentGateway implements IPaymentGateway {
       const validatedSubscriptionId =
         this.validateCancelSubscriptionRequest(request);
 
-      // Product decision: cancelling keeps access until period end, so we
-      // always cancel in 'scheduled' mode, never 'immediate'.
+      // Product decision: a user's cancel keeps access until period end
+      // ('scheduled', the default). Only an explicit `cancelAtPeriodEnd:
+      // false` (a dispute/chargeback) cancels right away.
+      const mode: CancelSubscriptionMode =
+        request.cancelAtPeriodEnd === false ? 'immediate' : 'scheduled';
       const result = await this.creemService.cancelSubscription(
         validatedSubscriptionId,
-        'scheduled',
+        mode,
       );
 
       this.logger.log(
-        `Successfully scheduled cancellation for Creem subscription: ${validatedSubscriptionId}`,
+        `Successfully cancelled (${mode}) Creem subscription: ${validatedSubscriptionId}`,
       );
 
       return this.buildCancelSubscriptionResponse(

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { SubscriptionStatus } from '../enums/subscription-status.enum';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
@@ -33,10 +33,12 @@ import { IAwsEmailConfig, IRecipients } from '../../../shared/interfaces';
 import { UserService } from '../../user/user.service';
 import { PaymentService } from '../../../shared/services/payment.service';
 import { MESSAGES } from '../../../shared/constants/messages';
+import { hasPaidAccess } from '../../../shared/utils/subscription-access.util';
 import { SUBSCRIPTION_METADATA_KEYS } from '../constants/subscription-webhook.constants';
 import {
   canEnterPastDue,
   isClosedSubscription,
+  isDisputed,
   isOlderThanLastAppliedEvent,
   withAppliedEvent,
 } from '../utils/subscription-webhook-guards.util';
@@ -474,7 +476,12 @@ export class SubscriptionService {
       const isStaleOrClosed =
         isOlderThanLastAppliedEvent(existing, event.occurredAt) ||
         isClosedSubscription(existing);
-      if (!isCancelled && isStaleOrClosed) {
+      // Owner decision (Q17 grace): during Creem's retries Pro ends only on
+      // `unpaid` or `canceled`; the daily `expired` check does not end it.
+      const isExpiryDuringRetries =
+        event.type === PaymentEventType.SUBSCRIPTION_EXPIRED &&
+        existing.status === SubscriptionStatus.PAST_DUE;
+      if ((!isCancelled && isStaleOrClosed) || isExpiryDuringRetries) {
         this.logger.warn(
           `Ignoring ${event.type} ${event.eventId} for subscription ${existing.id}: ` +
             `row is ${existing.status} or a newer event was already applied`,
@@ -510,7 +517,7 @@ export class SubscriptionService {
         event.eventId,
       );
       if (owns) {
-        await this.userService.downgradeToFreemium(user.id);
+        await this.downgradeUnlessOtherPaidAccess(user.id, existing.id);
       }
 
       this.logger.log(
@@ -626,7 +633,9 @@ export class SubscriptionService {
    * inactive) and marked `disputedAt`, which also stops any later renewal or
    * past-due event from reopening it; the dispute itself (amount, date) is
    * its own `payment_history` row. Pro is only removed from the user who
-   * owns the row. Creem is not told to cancel the subscription here.
+   * owns the row, and not while another subscription still pays for it.
+   * The first dispute also cancels the subscription at Creem right away so
+   * it is not charged again (see `cancelAtGatewayAfterDispute`).
    */
   async handlePaymentDisputed(
     event: NormalizedWebhookEvent,
@@ -645,6 +654,7 @@ export class SubscriptionService {
         return;
       }
 
+      const isAlreadyDisputed = isDisputed(existing);
       const now = new Date();
       await this.update(existing.id, {
         status: SubscriptionStatus.CANCELLED,
@@ -667,16 +677,75 @@ export class SubscriptionService {
         event.eventId,
       );
       if (owns) {
-        await this.userService.downgradeToFreemium(user.id);
+        await this.downgradeUnlessOtherPaidAccess(user.id, existing.id);
       }
 
       this.logger.error(
         `Payment disputed (chargeback) for subscription ${existing.id}, user ${user.id} ` +
           `(event ${event.eventId}): Pro removed`,
       );
+
+      if (!isAlreadyDisputed) {
+        await this.cancelAtGatewayAfterDispute(externalSubId, event.eventId);
+      }
     } catch (error) {
       this.logger.error('Failed to handle payment dispute', error);
       throw error;
+    }
+  }
+
+  /**
+   * Removes Pro unless another of the user's subscriptions still gives paid
+   * access (active, past due, or cancelling before its end), so an old
+   * subscription's end event never downgrades someone who bought again.
+   */
+  private async downgradeUnlessOtherPaidAccess(
+    userId: string,
+    endingSubscriptionId: string,
+  ): Promise<void> {
+    const otherSubscriptions = await this.userSubscriptionRepository.find({
+      where: { user_id: userId, id: Not(endingSubscriptionId) },
+    });
+    const now = new Date();
+    const stillPaying = otherSubscriptions.find((subscription) =>
+      hasPaidAccess(subscription, now),
+    );
+    if (stillPaying) {
+      this.logger.log(
+        `User ${userId} keeps Pro: subscription ${stillPaying.id} still gives paid access`,
+      );
+      return;
+    }
+    await this.userService.downgradeToFreemium(userId);
+  }
+
+  /**
+   * Cancels a disputed subscription at Creem immediately so it is not
+   * charged again. A failure is logged loudly and swallowed: Pro is already
+   * removed locally, and the webhook still returns 2xx. Re-throwing would
+   * only replay the (idempotent) dispute handling on Creem's 5 retries over
+   * ~6.5h, and a cancel Creem refuses (e.g. it already cancelled the
+   * subscription over the chargeback) would fail the same way every time.
+   */
+  private async cancelAtGatewayAfterDispute(
+    gatewaySubscriptionId: string,
+    eventId: string,
+  ): Promise<void> {
+    try {
+      await this.paymentService.cancelSubscription({
+        subscriptionId: gatewaySubscriptionId,
+        cancelAtPeriodEnd: false,
+        reason: 'dispute',
+      });
+      this.logger.log(
+        `Disputed subscription ${gatewaySubscriptionId} cancelled at the gateway (event ${eventId})`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not cancel disputed subscription ${gatewaySubscriptionId} at the gateway (event ${eventId}). ` +
+          `Pro is already removed locally. MANUAL ACTION: cancel it in the Creem dashboard so it is not charged again.`,
+        { error: error?.message },
+      );
     }
   }
 

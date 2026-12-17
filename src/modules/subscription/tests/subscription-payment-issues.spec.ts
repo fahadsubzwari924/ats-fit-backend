@@ -32,6 +32,7 @@ describe('SubscriptionService payment issues (integration, live Postgres)', () =
     downgradeToFreemium: jest.Mock;
   };
   let emailService: { sendEmail: jest.Mock };
+  let paymentService: { cancelSubscription: jest.Mock };
 
   const givenSubscription = (overrides: Partial<UserSubscription> = {}) =>
     repo.save(
@@ -97,6 +98,12 @@ describe('SubscriptionService payment issues (integration, live Postgres)', () =
     });
   });
 
+  afterEach(async () => {
+    // Each test owns its rows; another test's live subscription would
+    // otherwise count as "still paying" for the downgrade guard.
+    await repo.delete({ user_id: user.id });
+  });
+
   afterAll(async () => {
     await repo.delete({ user_id: user.id });
     await dataSource.getRepository(SubscriptionPlan).delete({ id: plan.id });
@@ -110,12 +117,13 @@ describe('SubscriptionService payment issues (integration, live Postgres)', () =
       downgradeToFreemium: jest.fn().mockResolvedValue(undefined),
     };
     emailService = { sendEmail: jest.fn().mockResolvedValue(undefined) };
+    paymentService = { cancelSubscription: jest.fn().mockResolvedValue({}) };
     service = new SubscriptionService(
       repo,
       { get: jest.fn() } as unknown as ConfigService,
       emailService as unknown as IEmailService,
       userService as unknown as UserService,
-      { cancelSubscription: jest.fn() } as unknown as PaymentService,
+      paymentService as unknown as PaymentService,
     );
   });
 
@@ -188,6 +196,118 @@ describe('SubscriptionService payment issues (integration, live Postgres)', () =
     expect(row.is_active).toBe(false);
     expect(row.is_cancelled).toBe(true);
     expect(row.metadata.disputedAt).toEqual(expect.any(String));
+    expect(userService.downgradeToFreemium).toHaveBeenCalledWith(user.id);
+    expect(paymentService.cancelSubscription).toHaveBeenCalledWith({
+      subscriptionId: sub.payment_gateway_subscription_id,
+      cancelAtPeriodEnd: false,
+      reason: 'dispute',
+    });
+  });
+
+  it('dispute: a failed Creem cancel does not undo the local Pro removal or throw', async () => {
+    const sub = await givenSubscription();
+    paymentService.cancelSubscription.mockRejectedValue(
+      new Error('creem down'),
+    );
+
+    await expect(
+      service.handlePaymentDisputed(
+        eventFor(sub, PaymentEventType.PAYMENT_DISPUTED),
+        user,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect((await reload(sub)).status).toBe(SubscriptionStatus.CANCELLED);
+    expect(userService.downgradeToFreemium).toHaveBeenCalledWith(user.id);
+  });
+
+  it('a repeated dispute does not cancel at Creem again', async () => {
+    const sub = await givenSubscription();
+    const dispute = PaymentEventType.PAYMENT_DISPUTED;
+    await service.handlePaymentDisputed(eventFor(sub, dispute), user);
+    await service.handlePaymentDisputed(eventFor(sub, dispute), user);
+
+    expect(paymentService.cancelSubscription).toHaveBeenCalledTimes(1);
+  });
+
+  it('grace: subscription.expired is ignored while past_due', async () => {
+    const sub = await givenSubscription({
+      status: SubscriptionStatus.PAST_DUE,
+    });
+
+    await service.handleSubscriptionDeactivated(
+      eventFor(sub, PaymentEventType.SUBSCRIPTION_EXPIRED),
+      user,
+    );
+
+    const row = await reload(sub);
+    expect(row.status).toBe(SubscriptionStatus.PAST_DUE);
+    expect(row.is_active).toBe(true);
+    expect(userService.downgradeToFreemium).not.toHaveBeenCalled();
+  });
+
+  it('expired still ends Pro for a row that is not past_due', async () => {
+    const sub = await givenSubscription({
+      status: SubscriptionStatus.SCHEDULED_CANCEL,
+      is_cancelled: true,
+    });
+
+    await service.handleSubscriptionDeactivated(
+      eventFor(sub, PaymentEventType.SUBSCRIPTION_EXPIRED),
+      user,
+    );
+
+    expect((await reload(sub)).status).toBe(SubscriptionStatus.EXPIRED);
+    expect(userService.downgradeToFreemium).toHaveBeenCalledWith(user.id);
+  });
+
+  it.each([
+    ['canceled', PaymentEventType.SUBSCRIPTION_CANCELLED],
+    ['unpaid', PaymentEventType.SUBSCRIPTION_UNPAID],
+    ['expired', PaymentEventType.SUBSCRIPTION_EXPIRED],
+  ])(
+    "an old subscription's %s does not downgrade a user who has another paid subscription",
+    async (_label, type) => {
+      const oldSub = await givenSubscription();
+      await givenSubscription({
+        status: SubscriptionStatus.SCHEDULED_CANCEL,
+        is_cancelled: true,
+        ends_at: new Date(Date.now() + 86_400_000),
+      });
+
+      await service.handleSubscriptionDeactivated(eventFor(oldSub, type), user);
+
+      expect((await reload(oldSub)).is_active).toBe(false);
+      expect(userService.downgradeToFreemium).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a dispute on an old subscription does not downgrade a user with another active one', async () => {
+    const oldSub = await givenSubscription();
+    await givenSubscription();
+
+    await service.handlePaymentDisputed(
+      eventFor(oldSub, PaymentEventType.PAYMENT_DISPUTED),
+      user,
+    );
+
+    expect((await reload(oldSub)).status).toBe(SubscriptionStatus.CANCELLED);
+    expect(userService.downgradeToFreemium).not.toHaveBeenCalled();
+  });
+
+  it('a lapsed scheduled cancel elsewhere does not keep Pro', async () => {
+    const sub = await givenSubscription();
+    await givenSubscription({
+      status: SubscriptionStatus.SCHEDULED_CANCEL,
+      is_cancelled: true,
+      ends_at: new Date(Date.now() - 86_400_000),
+    });
+
+    await service.handleSubscriptionDeactivated(
+      eventFor(sub, PaymentEventType.SUBSCRIPTION_CANCELLED),
+      user,
+    );
+
     expect(userService.downgradeToFreemium).toHaveBeenCalledWith(user.id);
   });
 
