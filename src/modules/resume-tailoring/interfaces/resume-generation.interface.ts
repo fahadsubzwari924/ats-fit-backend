@@ -1,6 +1,7 @@
 import type { UserContext } from './user-context.interface';
 import type { MatchScoreBlock } from './match-score-block.interface';
 import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
+import type { TailoringStageListener } from './tailoring-stage.interface';
 
 /**
  * Input parameters for resume generation orchestration
@@ -22,6 +23,8 @@ export interface ResumeGenerationInput {
    * checked before the run; the generation attaches to that job.
    */
   jobApplicationId?: string;
+  /** Told as each named tailoring step begins (background runs, J4). */
+  onStage?: TailoringStageListener;
 }
 
 /**
