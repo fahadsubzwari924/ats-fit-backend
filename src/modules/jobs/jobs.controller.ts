@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +26,12 @@ import { mapJobApplicationToResponse } from '../job-application/mappers/job-appl
 import { CreateJobDto } from './dtos/create-job.dto';
 import { JobWithFitResponseDto } from './dtos/job-with-fit-response.dto';
 import { JobPageService } from './services/job-page.service';
+import { JobListService } from './services/job-list.service';
+import { JobListQueryDto } from './dtos/job-list-query.dto';
+import { JobListResponseDto } from './dtos/job-list-response.dto';
+import { JobListSort } from './enums/job-list-sort.enum';
+import { JOB_LIST_DEFAULT_LIMIT } from './constants/job-list.constants';
+import type { JobListFilters } from './interfaces/job-list-filters.interface';
 import type { JobWithFit } from './interfaces/job-fit-outcome.interface';
 
 /**
@@ -38,7 +46,26 @@ import type { JobWithFit } from './interfaces/job-fit-outcome.interface';
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class JobsController {
-  constructor(private readonly jobPageService: JobPageService) {}
+  constructor(
+    private readonly jobPageService: JobPageService,
+    private readonly jobListService: JobListService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary:
+      "List the signed-in user's jobs (Home, Jobs page, tracker, sidebar count, ⌘K)",
+  })
+  @ApiResponse({ status: 200, type: JobListResponseDto })
+  async listJobs(
+    @Query() query: JobListQueryDto,
+    @Req() request: RequestWithUserContext,
+  ): Promise<JobListResponseDto> {
+    return this.jobListService.listJobs(
+      request.userContext.userId,
+      this.toFilters(query),
+    );
+  }
 
   @Post()
   @TransformUserContext()
@@ -77,6 +104,21 @@ export class JobsController {
       request.userContext as ResumeUserContext,
     );
     return this.toResponse(jobWithFit);
+  }
+
+  private toFilters(query: JobListQueryDto): JobListFilters {
+    return {
+      q: query.q,
+      statuses: query.status,
+      stages: query.stage,
+      tailored: query.tailored,
+      needsYou: query.needs_you,
+      includeArchived: query.include_archived ?? false,
+      sort: query.sort ?? JobListSort.NEXT_STEP,
+      order: query.order,
+      limit: query.limit ?? JOB_LIST_DEFAULT_LIMIT,
+      offset: query.offset ?? 0,
+    };
   }
 
   private toResponse(jobWithFit: JobWithFit): JobWithFitResponseDto {

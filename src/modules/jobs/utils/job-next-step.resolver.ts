@@ -1,0 +1,88 @@
+import { JobStage } from '../enums/job-stage.enum';
+import { JobNextStepKind } from '../enums/job-next-step-kind.enum';
+import { NEEDS_YOU_INTERVIEW_WINDOW_MS } from '../constants/job-list.constants';
+import type { JobNextStep } from '../interfaces/job-list-item.interface';
+import type {
+  JobNextStepContext,
+  JobNextStepDecision,
+} from '../interfaces/job-next-step.interface';
+
+function earliestDate(dates: (Date | null)[]): Date | null {
+  const times = dates
+    .filter((date): date is Date => date instanceof Date)
+    .map((date) => date.getTime());
+  return times.length ? new Date(Math.min(...times)) : null;
+}
+
+function isInterviewSoon(interviewAt: Date | null, now: Date): boolean {
+  if (!interviewAt) return false;
+  const msUntil = interviewAt.getTime() - now.getTime();
+  return msUntil >= 0 && msUntil <= NEEDS_YOU_INTERVIEW_WINDOW_MS;
+}
+
+/**
+ * "Needs you" rules in priority order (owner-approved, Q6): run in progress,
+ * interview in the next 7 days, follow-up date reached, a new offer (not yet
+ * accepted) with a decision deadline, Saved job with a tailored resume. Null when none applies.
+ */
+export function resolveNeedsYouStep(
+  context: JobNextStepContext,
+  now: Date,
+): JobNextStep | null {
+  if (context.stage === JobStage.CLOSED) return null;
+  if (context.hasActiveRun) return { kind: JobNextStepKind.VIEW_PROGRESS };
+  if (
+    context.nextInterviewAt &&
+    isInterviewSoon(context.nextInterviewAt, now)
+  ) {
+    return {
+      kind: JobNextStepKind.PREPARE_INTERVIEW,
+      dueAt: context.nextInterviewAt,
+    };
+  }
+  if (context.followUpDate && context.followUpDate.getTime() <= now.getTime()) {
+    return { kind: JobNextStepKind.FOLLOW_UP, dueAt: context.followUpDate };
+  }
+  if (context.isOfferPending && context.decisionDeadline) {
+    return {
+      kind: JobNextStepKind.DECIDE_OFFER,
+      dueAt: context.decisionDeadline,
+    };
+  }
+  if (context.stage === JobStage.SAVED && context.hasGeneration) {
+    return { kind: JobNextStepKind.APPLY };
+  }
+  return null;
+}
+
+/**
+ * Earliest dated thing ahead for the row. The application deadline only
+ * counts while the job is Saved (it means nothing once applied). Closed jobs
+ * have none.
+ */
+export function resolveNextStepAt(context: JobNextStepContext): Date | null {
+  if (context.stage === JobStage.CLOSED) return null;
+  return earliestDate([
+    context.followUpDate,
+    context.nextInterviewAt,
+    context.decisionDeadline,
+    context.stage === JobStage.SAVED ? context.applicationDeadline : null,
+  ]);
+}
+
+export function resolveJobNextStep(
+  context: JobNextStepContext,
+  now: Date,
+): JobNextStepDecision {
+  const nextStepAt = resolveNextStepAt(context);
+  const needsYouStep = resolveNeedsYouStep(context, now);
+  if (needsYouStep) {
+    return { nextStep: needsYouStep, needsYou: true, nextStepAt };
+  }
+  const isUntailoredSavedJob =
+    context.stage === JobStage.SAVED && !context.hasGeneration;
+  const kind = isUntailoredSavedJob
+    ? JobNextStepKind.TAILOR
+    : JobNextStepKind.WAITING;
+  return { nextStep: { kind }, needsYou: false, nextStepAt };
+}
