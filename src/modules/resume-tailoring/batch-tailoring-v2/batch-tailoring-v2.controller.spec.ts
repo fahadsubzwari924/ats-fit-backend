@@ -101,3 +101,45 @@ describe('POST /resume-tailoring/batch/v2/generate usage', () => {
     );
   });
 });
+
+describe('GET /resume-tailoring/batch/v2/:batchId/events', () => {
+  it('sends batch_completed, then ends the stream', async () => {
+    const { BatchTailoringV2EventsGateway } =
+      await import('./batch-tailoring-v2.events.gateway');
+    const { BATCH_V2_SSE_EVENT_NAMES } =
+      await import('./constants/batch-tailoring-v2.constants');
+    const { firstValueFrom, toArray } = await import('rxjs');
+    const gateway = new BatchTailoringV2EventsGateway();
+    const controller = new BatchTailoringV2Controller(
+      {
+        getSnapshot: jest
+          .fn()
+          .mockResolvedValue({ batchId: 'b1', status: 'processing' }),
+      } as never,
+      gateway,
+      {} as never,
+    );
+    const stream = await controller.stream('b1', {
+      userContext,
+    } as unknown as RequestWithUserContext);
+    const all = firstValueFrom(stream.pipe(toArray()));
+    gateway.publish({
+      batchId: 'b1',
+      eventName: BATCH_V2_SSE_EVENT_NAMES.JOB_COMPLETED,
+      data: {},
+      eventId: 1,
+    });
+    gateway.publish({
+      batchId: 'b1',
+      eventName: BATCH_V2_SSE_EVENT_NAMES.BATCH_COMPLETED,
+      data: {},
+      eventId: 2,
+    });
+
+    expect((await all).map((message) => message.type)).toEqual([
+      BATCH_V2_SSE_EVENT_NAMES.SNAPSHOT,
+      BATCH_V2_SSE_EVENT_NAMES.JOB_COMPLETED,
+      BATCH_V2_SSE_EVENT_NAMES.BATCH_COMPLETED,
+    ]);
+  });
+});

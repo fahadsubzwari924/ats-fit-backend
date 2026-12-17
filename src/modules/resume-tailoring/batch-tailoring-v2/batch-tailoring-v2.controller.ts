@@ -22,7 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Observable, Subject, concat, interval, merge, of } from 'rxjs';
-import { map, takeUntil, tap } from 'rxjs/operators';
+import { finalize, map, takeUntil, takeWhile } from 'rxjs/operators';
 import { JwtAuthGuard } from '../../auth/jwt.guard';
 import { PremiumUserGuard } from '../../auth/guards/premium-user.guard';
 import { RateLimitFeature } from '../../rate-limit/rate-limit.guard';
@@ -200,13 +200,16 @@ export class BatchTailoringV2Controller {
             id: String(env.eventId),
           }) satisfies MessageEvent,
       ),
-      tap((msg) => {
-        if (msg.type === BATCH_V2_SSE_EVENT_NAMES.BATCH_COMPLETED) {
-          done$.next();
-          done$.complete();
-        }
+      // Inclusive: batch_completed itself is sent, then the stream ends.
+      // (takeUntil on a notifier fired from tap dropped that last event.)
+      takeWhile(
+        (msg) => msg.type !== BATCH_V2_SSE_EVENT_NAMES.BATCH_COMPLETED,
+        true,
+      ),
+      finalize(() => {
+        done$.next();
+        done$.complete();
       }),
-      takeUntil(done$),
     );
 
     const heartbeat$: Observable<MessageEvent> = interval(
