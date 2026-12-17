@@ -1,4 +1,9 @@
 import { greetingName } from '../../../shared/utils/greeting-name.util';
+import { escapeHtml } from '../../../shared/utils/html-escape.util';
+import {
+  buildPlainEmailHtml,
+  plainEmailParagraphs,
+} from '../../../shared/emails/plain-email-layout';
 import { AccountDeletedEmailContent } from '../interfaces/user-erasure.interface';
 
 const EMAIL_DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -8,8 +13,7 @@ const EMAIL_DATE_FORMAT: Intl.DateTimeFormatOptions = {
   timeZone: 'UTC',
 };
 
-const PARAGRAPH_STYLE =
-  'margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #334155;';
+const ACCOUNT_DELETED_HEADING = 'Your account is deleted';
 
 /** Inline HTML for the one email sent when an account is deleted. */
 export function buildAccountDeletedEmailHtml(
@@ -27,26 +31,12 @@ export function buildAccountDeletedEmailHtml(
     "If you didn't ask for this, reply to this email. You can sign up again any time.",
   ];
 
-  return `
-    <div style="font-family: Inter, sans-serif; max-width: 600px; margin: 0 auto; color: #0f172a;">
-      <div style="background: #ffffff; border: 1px solid #e2e8f0; padding: 32px; border-radius: 12px;">
-        <h1 style="margin: 0 0 24px; font-size: 20px; font-weight: 700;">Your account is deleted</h1>
-        ${paragraphs.map((text) => `<p style="${PARAGRAPH_STYLE}">${text}</p>`).join('\n        ')}
-        <p style="margin: 24px 0 0; font-size: 15px; color: #334155;">Tairly</p>
-      </div>
-    </div>
-  `;
+  return buildPlainEmailHtml({
+    heading: ACCOUNT_DELETED_HEADING,
+    bodyHtml: plainEmailParagraphs(paragraphs),
+  });
 }
 
 function formatEmailDate(date: Date): string {
   return new Date(date).toLocaleDateString('en-US', EMAIL_DATE_FORMAT);
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
