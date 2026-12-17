@@ -49,8 +49,12 @@ export function toBatchJobResult(
     status: 'success',
     resumeGenerationId: generation?.id,
     filename: generateResumeFilename(candidateName, job.job_position),
-    keywordsAdded: generation?.keywords_added ?? 0,
-    sectionsChanged: sectionsChanged(job),
+    // Counts stored at completion match the generation detail (KB 2);
+    // jobs finished before that fall back to the generation's own numbers.
+    keywordsAdded:
+      job.change_counts?.keywordsAdded ?? generation?.keywords_added ?? 0,
+    sectionsChanged: job.change_counts?.sectionsChanged ?? sectionsChanged(job),
+    bulletsChanged: job.change_counts?.bulletsChanged,
     matchScore,
     // TODO: remove after FE migration lands
     matchScoreBefore: generation?.matchScoreBefore ?? undefined,

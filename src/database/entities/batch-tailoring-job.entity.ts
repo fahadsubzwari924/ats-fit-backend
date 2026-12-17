@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { BatchTailoringRun } from './batch-tailoring-run.entity';
 import { ResumeGeneration } from './resume-generations.entity';
+import type { RunJobChangeCounts } from '../interfaces/run-job-change-counts.interface';
 import { JobApplication } from './job-application.entity';
 import { TailoringStage } from '../../modules/resume-tailoring/enums/tailoring-stage.enum';
 
@@ -59,6 +60,10 @@ export class BatchTailoringJob {
   /** When the current step, or the wait in the queue, began. */
   @Column({ type: 'timestamptz', default: () => 'now()' })
   stage_started_at: Date;
+
+  /** Change counts from the generation's change list, set when it finishes. */
+  @Column({ type: 'jsonb', nullable: true })
+  change_counts: RunJobChangeCounts | null;
 
   @Column({ type: 'uuid', nullable: true })
   resume_generation_id: string | null;

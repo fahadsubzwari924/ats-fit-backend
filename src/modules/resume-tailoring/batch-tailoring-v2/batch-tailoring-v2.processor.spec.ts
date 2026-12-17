@@ -35,6 +35,12 @@ const payload: BatchJobPayloadV2 = {
   jobApplicationId: 'job-app-1',
 };
 
+const changeCounts = {
+  keywordsAdded: 4,
+  sectionsChanged: 3,
+  bulletsChanged: 5,
+};
+
 const pdfResult = {
   kind: 'pdf',
   resumeGenerationId: 'gen-1',
@@ -107,6 +113,7 @@ function setup(
     new RunJobStageReporter(jobRepo as never, publisher),
     rateLimitService as never,
     new BatchJobErrorClassifierService(),
+    { countsFor: jest.fn().mockResolvedValue(changeCounts) } as never,
   );
   const run = () =>
     processor.handle({ data: payload } as Job<BatchJobPayloadV2>);
@@ -227,6 +234,24 @@ describe('BatchTailoringV2Processor stages and outcome (J4)', () => {
       jobApplicationId: 'job-app-1',
       durationMs: expect.any(Number),
     });
+  });
+
+  it('stores the change-list counts on the job and sends them, not the pipeline numbers (KB 2)', async () => {
+    const { jobRepo, runEvents, run } = setup(generateWithStages);
+    await run();
+
+    const completedUpdate = jobRepo.update.mock.calls.find(
+      ([, patch]) => patch.state === 'completed',
+    );
+    expect(completedUpdate?.[1]).toMatchObject({ change_counts: changeCounts });
+    const completed = runEvents.publish.mock.calls
+      .map(
+        ([event]) => event as { eventName: string; data: { result: object } },
+      )
+      .find(
+        (event) => event.eventName === TAILORING_RUN_SSE_EVENTS.JOB_COMPLETED,
+      );
+    expect(completed?.data.result).toMatchObject(changeCounts);
   });
 
   it('sends job_completed before run_completed', async () => {

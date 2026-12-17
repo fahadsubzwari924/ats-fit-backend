@@ -115,3 +115,9 @@ export type ResumeGenerationResult =
       kind: 'low_fit_warning';
       relevance: JobRelevanceResult;
     };
+
+/** A finished tailoring: the PDF branch of `ResumeGenerationResult`. */
+export type GeneratedResumePdf = Extract<
+  ResumeGenerationResult,
+  { kind: 'pdf' }
+>;

@@ -19,6 +19,7 @@ import { JobsModule } from '../../jobs/jobs.module';
 import { QueueMessage } from '../../../database/entities/queue-message.entity';
 import { BatchRunLifecycleService } from './batch-run-lifecycle.service';
 import { RunEventsPublisher } from './run-events.publisher';
+import { RunJobChangeCountsService } from './run-job-change-counts.service';
 import { BatchRunSnapshotBuilder } from './batch-run-snapshot.builder';
 import { RunJobStageReporter } from './run-job-stage-reporter';
 import { TailoringRunEventsGateway } from './tailoring-run-events.gateway';
@@ -74,6 +75,7 @@ import { ResumeReadTrayRepository } from './repositories/resume-read-tray.reposi
     BatchJobErrorClassifierService,
     BatchRunLifecycleService,
     RunEventsPublisher,
+    RunJobChangeCountsService,
     BatchRunSnapshotBuilder,
     RunJobStageReporter,
     TailoringRunEventsGateway,

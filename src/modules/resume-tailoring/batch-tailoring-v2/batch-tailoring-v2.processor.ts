@@ -23,9 +23,8 @@ import { RunEventsPublisher } from './run-events.publisher';
 import { RunJobStageReporter } from './run-job-stage-reporter';
 import type { BatchJobPayloadV2 } from './interfaces/batch-job-payload.interface';
 import type { RunJobRef } from './interfaces/tailoring-run-event.interface';
-import type { ResumeGenerationResult } from '../interfaces/resume-generation.interface';
-
-type GeneratedPdf = Extract<ResumeGenerationResult, { kind: 'pdf' }>;
+import type { GeneratedResumePdf } from '../interfaces/resume-generation.interface';
+import { RunJobChangeCountsService } from './run-job-change-counts.service';
 
 /**
  * Batch Tailoring V2 Processor — the worker behind batch v2 and tailoring
@@ -54,6 +53,7 @@ export class BatchTailoringV2Processor {
     private readonly stageReporter: RunJobStageReporter,
     private readonly rateLimitService: RateLimitService,
     private readonly errorClassifier: BatchJobErrorClassifierService,
+    private readonly changeCounts: RunJobChangeCountsService,
   ) {}
 
   @Process({
@@ -155,7 +155,7 @@ export class BatchTailoringV2Processor {
   private async recordSuccess(
     data: BatchJobPayloadV2,
     ref: RunJobRef,
-    result: GeneratedPdf,
+    result: GeneratedResumePdf,
     startedAt: Date,
   ): Promise<void> {
     await this.jobRepo.update({ id: data.batchJobId }, { state: 'finalizing' });
@@ -163,6 +163,10 @@ export class BatchTailoringV2Processor {
       stage: 'finalizing',
     });
 
+    const changeCounts = await this.changeCounts.countsFor(
+      result.resumeGenerationId,
+      data.userId,
+    );
     const completedAt = new Date();
     const outcome = await this.jobRepo.update(
       { id: data.batchJobId, state: Not(In([...TERMINAL_JOB_STATES])) },
@@ -170,6 +174,7 @@ export class BatchTailoringV2Processor {
         state: 'completed',
         resume_generation_id: result.resumeGenerationId,
         completed_at: completedAt,
+        change_counts: changeCounts,
       },
     );
     if (outcome?.affected === 0) {
@@ -191,8 +196,9 @@ export class BatchTailoringV2Processor {
       resumeGenerationId: result.resumeGenerationId,
       filename: result.filename,
       optimizationConfidence: result.optimizationConfidence,
-      keywordsAdded: result.keywordsAdded,
-      sectionsChanged: result.sectionsChanged,
+      keywordsAdded: changeCounts?.keywordsAdded ?? result.keywordsAdded,
+      sectionsChanged: changeCounts?.sectionsChanged ?? result.sectionsChanged,
+      bulletsChanged: changeCounts?.bulletsChanged,
       matchScore: result.matchScore,
       // TODO: remove after FE migration lands
       matchScoreBefore: result.matchScoreBefore,

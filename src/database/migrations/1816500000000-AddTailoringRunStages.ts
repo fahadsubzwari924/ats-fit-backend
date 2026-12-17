@@ -11,6 +11,9 @@ const OPEN_JOBS_INDEX = 'IDX_batch_tailoring_jobs_open_stage_started';
  *  - `batch_tailoring_jobs.stage_started_at`: when the current step (or the
  *    wait in the queue) began. Defaults to now so the stuck-job sweep has a
  *    clock for every row, old ones included.
+ *  - `batch_tailoring_jobs.change_counts`: keywords / sections / bullets
+ *    changed, from the generation's list of changes, stored when the job
+ *    finishes so the run matches the generation detail (KB 2).
  *  - `batch_tailoring_runs.dismissed_at`: hidden from the jobs tray.
  *  - `batch_tailoring_runs.acknowledged_low_fit`: the user accepted the
  *    low-fit warning for this run, so a manual retry doesn't stop on it.
@@ -23,7 +26,8 @@ export class AddTailoringRunStages1816500000000 implements MigrationInterface {
     await queryRunner.query(`
       ALTER TABLE "batch_tailoring_jobs"
         ADD COLUMN IF NOT EXISTS "stage" varchar(20) NULL,
-        ADD COLUMN IF NOT EXISTS "stage_started_at" timestamptz NOT NULL DEFAULT now()
+        ADD COLUMN IF NOT EXISTS "stage_started_at" timestamptz NOT NULL DEFAULT now(),
+        ADD COLUMN IF NOT EXISTS "change_counts" jsonb NULL
     `);
     await queryRunner.query(`
       ALTER TABLE "batch_tailoring_runs"
@@ -46,6 +50,7 @@ export class AddTailoringRunStages1816500000000 implements MigrationInterface {
     `);
     await queryRunner.query(`
       ALTER TABLE "batch_tailoring_jobs"
+        DROP COLUMN IF EXISTS "change_counts",
         DROP COLUMN IF EXISTS "stage_started_at",
         DROP COLUMN IF EXISTS "stage"
     `);
