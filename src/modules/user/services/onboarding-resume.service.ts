@@ -6,6 +6,7 @@ import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { QueueMessageStatus } from '../../../shared/enums/queue-message.enum';
 import { ResumeService } from '../../resume-tailoring/services/resume.service';
 import { ResumeQueueService } from '../../resume-tailoring/services/resume-queue.service';
+import { readResumeFileFacts } from '../../resume-tailoring/utils/resume-file-facts.util';
 import { ResumeReplacementAuditRepository } from '../repositories/resume-replacement-audit.repository';
 import { OnboardingResumeReplayService } from './onboarding-resume-replay.service';
 import { OnboardingResumeSwapService } from './onboarding-resume-swap.service';
@@ -47,7 +48,8 @@ export class OnboardingResumeService {
     const replay = await this.replayService.findReplay(userId, idempotencyKey);
     if (replay) return replay;
 
-    await this.swapService.assertCanUpload(userId);
+    const fileFacts = await readResumeFileFacts(file.buffer);
+    await this.swapService.assertCanUpload(userId, fileFacts.contentHash);
     const s3Url = await this.resumeService.storeResumeFile(userId, file);
 
     let swap: OnboardingResumeSwap;
@@ -59,6 +61,7 @@ export class OnboardingResumeService {
           fileName: file.originalname,
           fileSize: file.size,
           mimeType: file.mimetype,
+          ...fileFacts,
         },
         idempotencyKey,
       );

@@ -111,7 +111,7 @@ export class PastResumesService {
       fileSize:
         file?.fileSize ?? (extract.fileSize > 0 ? extract.fileSize : null),
       canDownload: !!file,
-      pageCount: null,
+      pageCount: file?.pageCount ?? null,
       questionsAnswered: questions.answered,
       questionsTotal: questions.total,
     };

@@ -19,7 +19,8 @@ import {
   ResumeReplacementKind,
 } from '../../../shared/enums/resume-replacement.enum';
 import { RESUME_REPLACEMENT } from '../../../shared/constants/resume-replacement.constants';
-import { FileUtil } from '../../../shared/utils/file.util';
+import { readResumeFileFacts } from '../../resume-tailoring/utils/resume-file-facts.util';
+import { ResumeFileFacts } from '../../resume-tailoring/interfaces/resume-file-facts.interface';
 import {
   IReplaceResumeContext,
   IReplaceResumeResult,
@@ -74,6 +75,10 @@ export class ReplaceResumeService {
       throw err;
     }
 
+    // R3: refuse the very same file before storing anything.
+    const fileFacts = await readResumeFileFacts(ctx.file.buffer);
+    await this.assertNotSameFile(ctx.userId, fileFacts.contentHash);
+
     let s3Url: string;
     try {
       s3Url = await this.uploadResumeToS3(ctx.userId, ctx.file);
@@ -89,31 +94,13 @@ export class ReplaceResumeService {
       throw err;
     }
 
-    // B6: Reject if the uploaded file is identical to the current active resume
-    const incomingHash = FileUtil.generateFileHash(ctx.file.buffer);
-    if (activeExtract.fileHash && activeExtract.fileHash === incomingHash) {
-      const bucketName = this.configService.get<string>(
-        'AWS_S3_CANDIDATES_RESUMES_BUCKET',
-      );
-      const s3Key = this.s3Service.extractS3KeyFromUrl(s3Url);
-      await this.s3Service
-        .deleteObject({ bucketName, key: s3Key })
-        .catch((e) =>
-          this.logger.warn('Failed to delete duplicate-upload S3 object', e),
-        );
-      throw new BadRequestException({
-        code: ResumeReplacementErrorCode.SAME_FILE_AS_ACTIVE,
-        message:
-          'The uploaded file is identical to your current active resume.',
-      });
-    }
-
     let txResult: IReplaceResumeResult;
     try {
       txResult = await this.runReplacementTransaction(
         ctx,
         activeExtract,
         s3Url,
+        fileFacts,
       );
     } catch (e) {
       this.logger.error('Replacement TX failed', e);
@@ -224,10 +211,32 @@ export class ReplaceResumeService {
     return `https://${bucketName}.s3.${region}.amazonaws.com/${key}`;
   }
 
+  /**
+   * The active file's content hash (stored at upload since R3) equals the
+   * new file's: nothing to replace. Files uploaded before have no hash.
+   */
+  private async assertNotSameFile(
+    userId: string,
+    contentHash: string,
+  ): Promise<void> {
+    const activeFile = await this.dataSource.getRepository(Resume).findOne({
+      select: ['id', 'contentHash'],
+      where: { user: { id: userId }, isActive: true },
+    });
+    if (activeFile?.contentHash && activeFile.contentHash === contentHash) {
+      throw new BadRequestException({
+        code: ResumeReplacementErrorCode.SAME_FILE_AS_ACTIVE,
+        message:
+          'This is the same file as your current resume. Choose a different file.',
+      });
+    }
+  }
+
   private async runReplacementTransaction(
     ctx: IReplaceResumeContext,
     activeExtract: ExtractedResumeContent,
     s3Url: string,
+    fileFacts: ResumeFileFacts,
   ): Promise<IReplaceResumeResult> {
     return this.dataSource.transaction(async (em) => {
       await em.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [
@@ -246,6 +255,7 @@ export class ReplaceResumeService {
         fileSize: ctx.file.size,
         mimeType: ctx.file.mimetype,
         s3Url,
+        ...fileFacts,
         isActive: true,
         user: { id: ctx.userId } as Resume['user'],
       });

@@ -16,7 +16,7 @@ export interface PastResume {
   fileSize: number | null;
   /** The original file is stored: `GET /users/past-resumes/:extractId/download` works. */
   canDownload: boolean;
-  /** Not stored yet (R4); always null for now. */
+  /** Pages of the PDF (R4); null for files uploaded before it was stored. */
   pageCount: number | null;
   questionsAnswered: number;
   questionsTotal: number;
@@ -51,6 +51,7 @@ export interface PastResumeFile {
   id: string;
   fileName: string;
   fileSize: number;
+  pageCount: number | null;
   createdAt: Date;
 }
 

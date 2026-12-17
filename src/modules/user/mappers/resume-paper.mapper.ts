@@ -55,7 +55,7 @@ export function toPaperFile(
     extractId: extract.id,
     fileName: file?.fileName ?? extract.originalFileName,
     fileSizeBytes: file?.fileSize ?? extract.fileSize,
-    pageCount: null,
+    pageCount: file?.pageCount ?? null,
     uploadedAt: file?.createdAt ?? extract.createdAt,
   };
 }

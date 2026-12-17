@@ -4,6 +4,7 @@ import { ResumeTemplateService } from './resume-templates.service';
 import { TailoredResumePdfStorageService } from './tailored-resume-pdf-storage.service';
 import { AIContentService } from '../../../shared/services/ai-content.service';
 import * as pdf from 'pdf-parse';
+import { readResumeFileFacts } from '../utils/resume-file-facts.util';
 import { BadRequestException } from '../../../shared/exceptions/custom-http-exceptions';
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
@@ -104,6 +105,7 @@ export class ResumeService {
       throw new NotFoundException('User not found', ERROR_CODES.USER_NOT_FOUND);
     }
 
+    const fileFacts = await readResumeFileFacts(resumeFile.buffer);
     const s3Url = await this.storeResumeFile(userId, resumeFile);
 
     // Save resume in the database
@@ -112,6 +114,7 @@ export class ResumeService {
       fileSize: resumeFile.size,
       mimeType: resumeFile.mimetype,
       s3Url,
+      ...fileFacts,
       user,
     });
 

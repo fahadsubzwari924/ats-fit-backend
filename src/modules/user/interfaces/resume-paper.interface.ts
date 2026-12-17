@@ -21,7 +21,7 @@ export interface ResumePaperFile {
   extractId: string;
   fileName: string;
   fileSizeBytes: number;
-  /** Not stored yet (R4). */
+  /** Pages of the PDF (R4); null for files uploaded before it was stored. */
   pageCount: number | null;
   uploadedAt: Date;
 }

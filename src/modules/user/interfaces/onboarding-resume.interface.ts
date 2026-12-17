@@ -35,6 +35,10 @@ export interface OnboardingNewFile {
   fileName: string;
   fileSize: number;
   mimeType: string;
+  /** SHA-256 of the bytes (R3). */
+  contentHash: string;
+  /** Pages of the PDF (R4); null when unknown. */
+  pageCount: number | null;
 }
 
 /**
