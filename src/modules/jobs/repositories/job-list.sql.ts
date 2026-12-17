@@ -33,6 +33,7 @@ export const INTERVIEW_SUMMARIES_SQL = (scopeSql: string): string => `
            i.scheduled_at AS "scheduledAt",
            ${HAPPENED_AT} AS "happenedAt",
            i.interviewer_name AS "interviewerName",
+           i.reminder_at AS "reminderAt",
            ${IS_UPCOMING} AS "isUpcoming",
            ROW_NUMBER() OVER (
              PARTITION BY i.job_application_id, ${IS_UPCOMING}

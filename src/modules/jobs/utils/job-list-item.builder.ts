@@ -64,6 +64,7 @@ function toLatestGeneration(row: JobListRow): JobLatestGeneration | null {
     templateId: row.generationTemplateId,
     matchScore: toMatchScore(row.matchScoreBefore, row.matchScoreAfter),
     hasCoverLetter: row.hasCoverLetter === true,
+    pdfDownloadedAt: row.pdfDownloadedAt ?? null,
   };
 }
 
@@ -84,6 +85,7 @@ export function buildJobListItem(
       hasGeneration: latestGeneration !== null,
       hasActiveRun: activeRun !== undefined,
       nextInterviewAt: next?.scheduledAt ?? null,
+      nextInterviewReminderAt: next?.reminderAt ?? null,
       followUpDate: row.followUpDate,
       decisionDeadline: row.decisionDeadline,
       applicationDeadline: row.applicationDeadline,

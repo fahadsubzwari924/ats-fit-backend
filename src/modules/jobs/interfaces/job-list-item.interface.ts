@@ -25,6 +25,8 @@ export interface JobLatestGeneration {
   templateId: string | null;
   matchScore: JobMatchScore | null;
   hasCoverLetter: boolean;
+  /** First download of the tailored PDF ("ready" since then, Q16); null if never. */
+  pdfDownloadedAt: Date | null;
 }
 
 export interface JobNextInterview {
@@ -32,6 +34,8 @@ export interface JobNextInterview {
   stage: InterviewStage;
   scheduledAt: Date;
   interviewerName: string | null;
+  /** When Home reminds the user (default: day before, 09:00 UTC). */
+  reminderAt: Date | null;
 }
 
 export interface JobLastInterview {
@@ -73,6 +77,10 @@ export interface JobActiveRun {
 export interface JobNextStep {
   kind: JobNextStepKind;
   dueAt?: Date;
+  /** prepare_interview only, when the interview has a reminder. */
+  reminderAt?: Date;
+  /** prepare_interview only: the reminder time has come ("Interview tomorrow"). */
+  reminderDue?: boolean;
 }
 
 export interface JobListItem {

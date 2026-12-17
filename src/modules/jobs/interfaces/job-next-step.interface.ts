@@ -9,6 +9,8 @@ export interface JobNextStepContext {
   hasGeneration: boolean;
   hasActiveRun: boolean;
   nextInterviewAt: Date | null;
+  /** Reminder of that next interview, if any. */
+  nextInterviewReminderAt?: Date | null;
   followUpDate: Date | null;
   decisionDeadline: Date | null;
   applicationDeadline: Date | null;

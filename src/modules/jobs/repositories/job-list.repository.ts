@@ -80,6 +80,7 @@ export class JobListRepository {
       .addSelect('rg.match_score_before', 'matchScoreBefore')
       .addSelect('rg.match_score_after', 'matchScoreAfter')
       .addSelect('(rg.cover_letter IS NOT NULL)', 'hasCoverLetter')
+      .addSelect('rg.pdf_downloaded_at', 'pdfDownloadedAt')
       .where('ja.user_id = :userId', { userId });
     if (!scope.includeArchived) query.andWhere('ja.archived_at IS NULL');
     if (scope.jobId) query.andWhere('ja.id = :jobId', { jobId: scope.jobId });
@@ -107,6 +108,7 @@ export class JobListRepository {
           stage: row.stage,
           scheduledAt: row.scheduledAt,
           interviewerName: row.interviewerName,
+          reminderAt: row.reminderAt,
         };
       } else if (row.happenedAt) {
         summary.last = {

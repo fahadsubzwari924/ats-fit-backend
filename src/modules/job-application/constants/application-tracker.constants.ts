@@ -9,3 +9,7 @@ export const UNDO_WINDOW_PASSED_MESSAGE =
 export const NOTE_BODY_MIN_LENGTH = 1;
 export const NOTE_BODY_MAX_LENGTH = 5000;
 export const NOTE_NOT_FOUND_MESSAGE = 'Note not found';
+
+/** Default interview reminder: the day before, at this hour (UTC). */
+export const INTERVIEW_REMINDER_HOUR_UTC = 9;
+export const INTERVIEW_REMINDER_DAYS_BEFORE = 1;

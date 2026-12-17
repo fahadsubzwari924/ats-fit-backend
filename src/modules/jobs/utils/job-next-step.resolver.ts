@@ -20,9 +20,39 @@ function isInterviewSoon(interviewAt: Date | null, now: Date): boolean {
   return msUntil >= 0 && msUntil <= NEEDS_YOU_INTERVIEW_WINDOW_MS;
 }
 
+/** The interview's reminder time has come and the interview is ahead. */
+function isReminderDue(
+  reminderAt: Date | null | undefined,
+  interviewAt: Date,
+  now: Date,
+): boolean {
+  if (!reminderAt) return false;
+  return (
+    reminderAt.getTime() <= now.getTime() &&
+    now.getTime() < interviewAt.getTime()
+  );
+}
+
+function prepareInterviewStep(
+  interviewAt: Date,
+  reminderAt: Date | null | undefined,
+  now: Date,
+): JobNextStep {
+  const step: JobNextStep = {
+    kind: JobNextStepKind.PREPARE_INTERVIEW,
+    dueAt: interviewAt,
+  };
+  if (!reminderAt) return step;
+  return {
+    ...step,
+    reminderAt,
+    reminderDue: isReminderDue(reminderAt, interviewAt, now),
+  };
+}
+
 /**
  * "Needs you" rules in priority order (owner-approved, Q6): run in progress,
- * interview in the next 7 days, follow-up date reached, a new offer (not yet
+ * interview in the next 7 days or whose reminder is due, follow-up date reached, a new offer (not yet
  * accepted) with a decision deadline, Saved job with a tailored resume. Null when none applies.
  */
 export function resolveNeedsYouStep(
@@ -31,14 +61,17 @@ export function resolveNeedsYouStep(
 ): JobNextStep | null {
   if (context.stage === JobStage.CLOSED) return null;
   if (context.hasActiveRun) return { kind: JobNextStepKind.VIEW_PROGRESS };
+  const interviewAt = context.nextInterviewAt;
   if (
-    context.nextInterviewAt &&
-    isInterviewSoon(context.nextInterviewAt, now)
+    interviewAt &&
+    (isInterviewSoon(interviewAt, now) ||
+      isReminderDue(context.nextInterviewReminderAt, interviewAt, now))
   ) {
-    return {
-      kind: JobNextStepKind.PREPARE_INTERVIEW,
-      dueAt: context.nextInterviewAt,
-    };
+    return prepareInterviewStep(
+      interviewAt,
+      context.nextInterviewReminderAt,
+      now,
+    );
   }
   if (context.followUpDate && context.followUpDate.getTime() <= now.getTime()) {
     return { kind: JobNextStepKind.FOLLOW_UP, dueAt: context.followUpDate };

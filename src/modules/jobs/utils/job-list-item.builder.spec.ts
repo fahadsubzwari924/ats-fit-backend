@@ -63,6 +63,7 @@ describe('buildJobListItem', () => {
           stage: 'technical' as never,
           scheduledAt: interviewAt,
           interviewerName: 'Sam',
+          reminderAt: null,
         },
         last: null,
       },
@@ -93,6 +94,7 @@ describe('buildJobListItem', () => {
         bandLabel: 'Strong',
       },
       hasCoverLetter: true,
+      pdfDownloadedAt: null,
     });
     expect(job.nextInterview?.scheduledAt).toEqual(interviewAt);
     expect(job.activeRun).toEqual({
@@ -162,6 +164,34 @@ describe('buildJobListItem', () => {
       expect(
         fitOf({ fitScore: 50, fitEngine: JobRelevanceEngine.FALLBACK }),
       ).toBeNull();
+    });
+  });
+
+  it("puts the next interview's due reminder in nextStep (Home: interview tomorrow)", () => {
+    const interviewAt = day(1);
+    const reminderAt = day(-0.1);
+    const job = buildJobListItem(
+      jobListRow(),
+      {
+        next: {
+          id: 'int-1',
+          stage: 'technical' as never,
+          scheduledAt: interviewAt,
+          interviewerName: null,
+          reminderAt,
+        },
+        last: null,
+      },
+      undefined,
+      now,
+    );
+    expect(job.nextInterview?.reminderAt).toEqual(reminderAt);
+    expect(job.needsYou).toBe(true);
+    expect(job.nextStep).toEqual({
+      kind: 'prepare_interview',
+      dueAt: interviewAt,
+      reminderAt,
+      reminderDue: true,
     });
   });
 });

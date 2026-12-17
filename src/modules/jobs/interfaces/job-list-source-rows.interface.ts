@@ -38,6 +38,7 @@ export interface JobListRow {
   matchScoreBefore: number | null;
   matchScoreAfter: number | null;
   hasCoverLetter: boolean | null;
+  pdfDownloadedAt: Date | null;
 }
 
 /** One interview of a job: the next upcoming one or the last past one. */
@@ -49,6 +50,7 @@ export interface JobInterviewRow {
   scheduledAt: Date | null;
   happenedAt: Date | null;
   interviewerName: string | null;
+  reminderAt: Date | null;
   isUpcoming: boolean;
 }
 

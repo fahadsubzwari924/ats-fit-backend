@@ -199,4 +199,67 @@ describe('resolveJobNextStep', () => {
       ).nextStepAt,
     ).toEqual(followUp);
   });
+
+  describe('interview reminders', () => {
+    it('a due reminder flags prepare_interview as reminderDue', () => {
+      const interviewAt = hoursFromNow(20);
+      const reminderAt = hoursFromNow(-3);
+      const decision = resolveJobNextStep(
+        context({
+          nextInterviewAt: interviewAt,
+          nextInterviewReminderAt: reminderAt,
+        }),
+        now,
+      );
+      expect(decision.needsYou).toBe(true);
+      expect(decision.nextStep).toEqual({
+        kind: JobNextStepKind.PREPARE_INTERVIEW,
+        dueAt: interviewAt,
+        reminderAt,
+        reminderDue: true,
+      });
+    });
+
+    it('a reminder not yet due is reported but not due', () => {
+      const interviewAt = hoursFromNow(72);
+      const reminderAt = hoursFromNow(48);
+      const decision = resolveJobNextStep(
+        context({
+          nextInterviewAt: interviewAt,
+          nextInterviewReminderAt: reminderAt,
+        }),
+        now,
+      );
+      expect(decision.nextStep).toMatchObject({
+        kind: JobNextStepKind.PREPARE_INTERVIEW,
+        reminderAt,
+        reminderDue: false,
+      });
+    });
+
+    it('an early custom reminder makes an interview beyond 7 days need you', () => {
+      const interviewAt = hoursFromNow(10 * 24);
+      const decision = resolveJobNextStep(
+        context({
+          nextInterviewAt: interviewAt,
+          nextInterviewReminderAt: hoursFromNow(-1),
+        }),
+        now,
+      );
+      expect(decision.needsYou).toBe(true);
+      expect(decision.nextStep.reminderDue).toBe(true);
+    });
+
+    it('a run in progress still comes first', () => {
+      const decision = resolveJobNextStep(
+        context({
+          hasActiveRun: true,
+          nextInterviewAt: hoursFromNow(20),
+          nextInterviewReminderAt: hoursFromNow(-1),
+        }),
+        now,
+      );
+      expect(decision.nextStep.kind).toBe(JobNextStepKind.VIEW_PROGRESS);
+    });
+  });
 });

@@ -41,6 +41,10 @@ export class JobApplicationInterview {
   @Column({ type: 'timestamp', nullable: true })
   completed_at: Date;
 
+  /** When Home reminds the user; null = no reminder. */
+  @Column({ type: 'timestamptz', nullable: true })
+  reminder_at: Date | null;
+
   @Column({ type: 'integer', nullable: true })
   duration_minutes: number;
 
