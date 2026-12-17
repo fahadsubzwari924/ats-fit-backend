@@ -103,10 +103,11 @@ export class GenerationDetailService {
     isChangedByYou: boolean,
     keywordAnalysis: KeywordCoverageAnalysis | null,
   ): WholeMatchScore | null {
-    const after =
+    const rescored =
       isChangedByYou && generation.job_analysis && keywordAnalysis
         ? keywordAnalysis.coverageOptimized
-        : generation.matchScoreAfter;
+        : null;
+    const after = rescored ?? generation.matchScoreAfter;
     return toWholeMatchScore(generation.matchScoreBefore, after);
   }
 

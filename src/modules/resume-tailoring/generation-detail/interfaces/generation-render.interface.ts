@@ -24,8 +24,12 @@ export interface RenderBudget {
   message: string;
 }
 
-/** The PDF a set of decisions needs; `isNew` when this request stored it. */
+/**
+ * The PDF a set of decisions needs (`isNew` when this request stored it) and
+ * the match score of the user's version (null without one).
+ */
 export interface DecisionPdf {
   stored: StoredEffectivePdf | null;
   isNew: boolean;
+  matchScoreAfter: number | null;
 }

@@ -325,6 +325,7 @@ export class ResumeService {
         'pdf_s3_key',
         'matchScoreBefore',
         'matchScoreAfter',
+        'effectiveMatchScoreAfter',
         'atsChecksPassed',
         'atsChecksTotal',
         'bulletsQuantifiedBefore',

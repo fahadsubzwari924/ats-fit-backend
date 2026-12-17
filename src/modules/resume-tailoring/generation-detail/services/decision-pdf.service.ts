@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConflictException } from '../../../../shared/exceptions/custom-http-exceptions';
 import { CHANGE_DECISION_MESSAGES } from '../constants/change-decision.constants';
 import type { ChangeDecisions } from '../interfaces/change-decision.interface';
+import type { TailoredContent } from '../../interfaces/resume-extracted-keywords.interface';
 import type { GenerationSource } from '../interfaces/generation-source.interface';
 import type { GenerationChangeSet } from '../interfaces/generation-change-set.interface';
 import type {
@@ -45,13 +46,20 @@ export class DecisionPdfService {
       changeSet,
     ).effective;
     const after = this.changes.resolve(source, decisions, changeSet).effective;
-    if (!after.isChangedByYou) return { stored: null, isNew: false };
+    if (!after.isChangedByYou) {
+      return { stored: null, isNew: false, matchScoreAfter: null };
+    }
+    const matchScoreAfter = this.matchScoreOf(source, after.content);
     const isSameContent =
       before.isChangedByYou &&
       JSON.stringify(before.content) === JSON.stringify(after.content);
     if (isSameContent && currentKey) {
       const pageCount = generation.effective_page_count ?? null;
-      return { stored: { key: currentKey, pageCount }, isNew: false };
+      return {
+        stored: { key: currentKey, pageCount },
+        isNew: false,
+        matchScoreAfter,
+      };
     }
     if (!generation.template_id || !generation.tailored_content) {
       throw new ConflictException(CHANGE_DECISION_MESSAGES.noContent);
@@ -62,7 +70,22 @@ export class DecisionPdfService {
       after.content,
       generation.template_id,
     );
-    return { stored, isNew: true };
+    return { stored, isNew: true, matchScoreAfter };
+  }
+
+  /**
+   * The tailoring's deterministic "after" score (KeywordMatchScoringService,
+   * via the coverage) of the user's version; null without a job analysis.
+   */
+  private matchScoreOf(
+    source: GenerationSource,
+    content: TailoredContent,
+  ): number | null {
+    if (!source.generation.job_analysis) return null;
+    return (
+      this.changes.keywordAnalysisFor(source, content)?.coverageOptimized ??
+      null
+    );
   }
 
   /**

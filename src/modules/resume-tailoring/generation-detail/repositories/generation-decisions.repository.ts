@@ -48,6 +48,7 @@ export class GenerationDecisionsRepository {
         change_decisions: saved.decisions,
         effective_pdf_s3_key: saved.effectivePdf?.key ?? null,
         effective_page_count: saved.effectivePdf?.pageCount ?? null,
+        effectiveMatchScoreAfter: saved.matchScoreAfter,
         decisions_version: () => 'decisions_version + 1',
       })
       .where('id = :generationId AND user_id = :userId', {

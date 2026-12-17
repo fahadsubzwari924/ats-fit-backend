@@ -1,3 +1,4 @@
+import { shownMatchScoreAfter } from '../../../shared/utils/shown-match-score.util';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
@@ -90,6 +91,7 @@ export class JobApplicationTimelineService {
         'created_at',
         'matchScoreBefore',
         'matchScoreAfter',
+        'effectiveMatchScoreAfter',
         'pdf_downloaded_at',
         'cover_letter_generated_at',
         'cover_letter_downloaded_at',
@@ -99,7 +101,7 @@ export class JobApplicationTimelineService {
       id: generation.id,
       createdAt: generation.created_at,
       matchScoreBefore: generation.matchScoreBefore ?? null,
-      matchScoreAfter: generation.matchScoreAfter ?? null,
+      matchScoreAfter: shownMatchScoreAfter(generation),
       pdfDownloadedAt: generation.pdf_downloaded_at ?? null,
       coverLetterGeneratedAt: generation.cover_letter_generated_at ?? null,
       coverLetterDownloadedAt: generation.cover_letter_downloaded_at ?? null,

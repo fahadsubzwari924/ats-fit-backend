@@ -107,6 +107,7 @@ export class ChangeDecisionService {
         decisions:
           decisions && Object.keys(decisions).length ? decisions : null,
         effectivePdf: pdf.stored,
+        matchScoreAfter: pdf.matchScoreAfter,
         expectedVersion,
         templateId: generation.template_id ?? null,
       },

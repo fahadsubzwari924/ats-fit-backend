@@ -115,6 +115,17 @@ export class ResumeGeneration {
   @Column({ name: 'effective_page_count', type: 'int', nullable: true })
   effective_page_count: number | null;
 
+  /**
+   * Match score of the user's version (J6); null when there is none. Shown
+   * instead of `match_score_after` wherever "after" is shown.
+   */
+  @Column({
+    name: 'effective_match_score_after',
+    type: 'float',
+    nullable: true,
+  })
+  effectiveMatchScoreAfter: number | null;
+
   /** +1 per saved decision or reset; PATCH must send it (J6). */
   @Column({ name: 'decisions_version', type: 'int', default: 0 })
   decisions_version: number;
