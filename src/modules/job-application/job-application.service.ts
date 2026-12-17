@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import {
   JobApplication,
@@ -30,8 +31,10 @@ import { resolveAppliedAtOnStatusChange } from './utils/resolve-applied-at-on-st
 import { assertJobDescriptionEditable } from './utils/assert-job-description-editable';
 import { CustomHttpException } from '../../shared/exceptions/custom-http-exceptions';
 import { appendStatusHistoryIfChanged } from './services/job-application-status-history.helper';
+import { resolveStatusEffectiveAt } from './utils/status-history-entry.builder';
 import type { IJobApplicationStatusHistoryEntry } from './interfaces/job-application-status-history.interface';
 import type { ITrackTailoringApplication } from './interfaces/track-tailoring-application.interface';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 const JOB_APPLICATION_LIST_SORT_COLUMNS = new Set([
   'created_at',
@@ -88,6 +91,7 @@ export class JobApplicationService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly fieldSelectionService: FieldSelectionService,
+    private readonly noteService: JobApplicationNoteService,
   ) {}
 
   /**
@@ -106,11 +110,19 @@ export class JobApplicationService {
 
       // Create job application entity
       const initialStatus = data.status ?? ApplicationStatus.APPLIED;
+      const initialAppliedAt = resolveAppliedAtOnCreate(data, initialStatus);
+      const createdAt = new Date();
       const initialHistory: IJobApplicationStatusHistoryEntry[] = [
         {
+          id: randomUUID(),
           from: null,
           to: initialStatus,
-          changed_at: new Date().toISOString(),
+          changed_at: createdAt.toISOString(),
+          effective_at: resolveStatusEffectiveAt(
+            initialStatus,
+            initialAppliedAt,
+            createdAt,
+          ).toISOString(),
           changed_by_user_id: data.user_id,
         },
       ];
@@ -122,7 +134,7 @@ export class JobApplicationService {
         job_description: data.job_description,
         application_source: data.application_source,
         status: initialStatus,
-        applied_at: resolveAppliedAtOnCreate(data, initialStatus),
+        applied_at: initialAppliedAt,
         resume_generation_id: data.resume_generation_id,
         resume_content: data.resume_content,
         job_url: data.job_url,
@@ -144,6 +156,12 @@ export class JobApplicationService {
         decision_deadline: data.decision_deadline
           ? new Date(data.decision_deadline as string)
           : undefined,
+        follow_up_date: data.follow_up_date
+          ? new Date(data.follow_up_date)
+          : undefined,
+        interview_scheduled_at: data.interview_scheduled_at
+          ? new Date(data.interview_scheduled_at)
+          : undefined,
         next_action: data.next_action,
         recruiter_name: data.recruiter_name,
         recruiter_email: data.recruiter_email,
@@ -153,7 +171,6 @@ export class JobApplicationService {
         contact_phone: data.contact_phone,
         contacts: data.contacts,
         cover_letter: data.cover_letter,
-        notes: data.notes,
         attachments: data.attachments,
         status_history: initialHistory,
         metadata: this.buildJobApplicationMetadata(
@@ -164,6 +181,11 @@ export class JobApplicationService {
 
       const savedJobApplication =
         await this.jobApplicationRepository.save(jobApplication);
+      await this.noteService.recordLegacyNotesField(
+        savedJobApplication.id,
+        data.user_id,
+        data.notes,
+      );
 
       this.logger.log(
         `Job application created successfully with ID: ${savedJobApplication.id}`,
@@ -333,12 +355,6 @@ export class JobApplicationService {
         data.job_description,
       );
 
-      const nextStatusHistory = appendStatusHistoryIfChanged(
-        application,
-        data.status,
-        userContext.userId,
-      );
-
       const mergedMetadata = data.metadata
         ? { ...(application.metadata ?? {}), ...data.metadata }
         : application.metadata;
@@ -366,8 +382,17 @@ export class JobApplicationService {
       if (data.follow_up_date)
         dateFields.follow_up_date = new Date(data.follow_up_date as string);
 
+      const nextStatusHistory = appendStatusHistoryIfChanged(
+        application,
+        data.status,
+        userContext.userId,
+        dateFields.applied_at ?? application.applied_at,
+      );
+
+      // `notes` is the old single-note field: it becomes a dated note (T4).
+      const { notes: legacyNotes, ...fieldUpdates } = data;
       Object.assign(application, {
-        ...data,
+        ...fieldUpdates,
         ...dateFields,
         metadata: mergedMetadata,
         status_history: nextStatusHistory,
@@ -375,6 +400,11 @@ export class JobApplicationService {
 
       const updatedApplication =
         await this.jobApplicationRepository.save(application);
+      await this.noteService.recordLegacyNotesField(
+        id,
+        userContext.userId,
+        legacyNotes,
+      );
       this.logger.log(`Job application updated successfully: ${id}`);
       return updatedApplication;
     } catch (error) {
@@ -427,9 +457,10 @@ export class JobApplicationService {
   /**
    * Get job application statistics
    */
-  async getJobApplicationStats(userContext: {
-    userId?: string;
-  }): Promise<IJobApplicationStats> {
+  async getJobApplicationStats(
+    userContext: { userId?: string },
+    includeArchived = false,
+  ): Promise<IJobApplicationStats> {
     try {
       this.logger.log('Generating job application statistics');
 
@@ -441,6 +472,9 @@ export class JobApplicationService {
         queryBuilder.andWhere('ja.user_id = :userId', {
           userId: userContext.userId,
         });
+      }
+      if (!includeArchived) {
+        queryBuilder.andWhere('ja.archived_at IS NULL');
       }
 
       const applications = await queryBuilder.getMany();
@@ -611,6 +645,10 @@ export class JobApplicationService {
       queryBuilder.where('jobApplication.user_id = :userId', {
         userId: query.user_id,
       });
+    }
+
+    if (!query.include_archived) {
+      queryBuilder.andWhere('jobApplication.archived_at IS NULL');
     }
 
     if (query.statuses?.length) {

@@ -17,3 +17,12 @@ export function blankToUndefined(value: unknown): unknown {
   const trimmed = value.trim();
   return trimmed === '' ? undefined : trimmed;
 }
+
+/** Query-string booleans: 'true' / 'false' become booleans, else unchanged. */
+export function QueryBoolean(): PropertyDecorator {
+  return Transform(({ value }: TransformFnParams): unknown => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  });
+}

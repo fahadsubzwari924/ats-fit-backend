@@ -63,6 +63,7 @@ describe('buildJobListItem', () => {
           stage: 'technical' as never,
           scheduledAt: interviewAt,
           interviewerName: 'Sam',
+          reminderAt: null,
         },
         last: null,
       },
@@ -93,6 +94,7 @@ describe('buildJobListItem', () => {
         bandLabel: 'Strong',
       },
       hasCoverLetter: true,
+      pdfDownloadedAt: null,
     });
     expect(job.nextInterview?.scheduledAt).toEqual(interviewAt);
     expect(job.activeRun).toEqual({
@@ -163,5 +165,70 @@ describe('buildJobListItem', () => {
         fitOf({ fitScore: 50, fitEngine: JobRelevanceEngine.FALLBACK }),
       ).toBeNull();
     });
+  });
+
+  it("puts the next interview's due reminder in nextStep (Home: interview tomorrow)", () => {
+    const interviewAt = day(1);
+    const reminderAt = day(-0.1);
+    const job = buildJobListItem(
+      jobListRow(),
+      {
+        next: {
+          id: 'int-1',
+          stage: 'technical' as never,
+          scheduledAt: interviewAt,
+          interviewerName: null,
+          reminderAt,
+        },
+        last: null,
+      },
+      undefined,
+      now,
+    );
+    expect(job.nextInterview?.reminderAt).toEqual(reminderAt);
+    expect(job.needsYou).toBe(true);
+    expect(job.nextStep).toEqual({
+      kind: 'prepare_interview',
+      dueAt: interviewAt,
+      interviewId: 'int-1',
+      reminderAt,
+      reminderDue: true,
+    });
+  });
+
+  it('a due reminder on a later interview wins over the next one (earliest due)', () => {
+    const laterInterviewAt = day(12);
+    const reminderAt = day(-0.5);
+    const job = buildJobListItem(
+      jobListRow(),
+      {
+        next: {
+          id: 'int-next',
+          stage: 'technical' as never,
+          scheduledAt: day(9),
+          interviewerName: null,
+          reminderAt: day(8),
+        },
+        last: null,
+      },
+      undefined,
+      now,
+      {
+        dueInterviewReminder: {
+          interviewId: 'int-later',
+          scheduledAt: laterInterviewAt,
+          reminderAt,
+        },
+      },
+    );
+    expect(job.needsYou).toBe(true);
+    expect(job.nextStep).toEqual({
+      kind: 'prepare_interview',
+      dueAt: laterInterviewAt,
+      interviewId: 'int-later',
+      reminderAt,
+      reminderDue: true,
+    });
+    expect(job.nextInterview?.id).toBe('int-next');
   });
 });

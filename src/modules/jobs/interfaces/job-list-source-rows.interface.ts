@@ -38,6 +38,7 @@ export interface JobListRow {
   matchScoreBefore: number | null;
   matchScoreAfter: number | null;
   hasCoverLetter: boolean | null;
+  pdfDownloadedAt: Date | null;
 }
 
 /** One interview of a job: the next upcoming one or the last past one. */
@@ -49,6 +50,7 @@ export interface JobInterviewRow {
   scheduledAt: Date | null;
   happenedAt: Date | null;
   interviewerName: string | null;
+  reminderAt: Date | null;
   isUpcoming: boolean;
 }
 
@@ -59,4 +61,22 @@ export interface JobActiveRunRow {
   runId: string;
   state: BatchJobState;
   stage: TailoringStage | null;
+}
+
+/** The earliest due reminder among a job's upcoming interviews. */
+export interface JobDueReminderRow {
+  jobApplicationId: string;
+  interviewId: string;
+  scheduledAt: Date;
+  reminderAt: Date;
+}
+
+/** The newest note of a job with the job's note count. */
+export interface JobNoteRow {
+  jobApplicationId: string;
+  id: string;
+  body: string;
+  isTruncated: boolean;
+  createdAt: Date;
+  notesCount: number;
 }

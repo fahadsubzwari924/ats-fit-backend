@@ -145,6 +145,21 @@ export class CreateJobApplicationDto {
   @IsDateString({}, { message: 'decision_deadline must be a valid date' })
   decision_deadline?: string;
 
+  @ApiPropertyOptional({
+    description: 'Remind me to follow up on this date (ISO 8601)',
+    example: '2026-12-24T09:00:00.000Z',
+  })
+  @IsOptional()
+  @IsDateString({}, { message: 'Follow-up date must be a valid date' })
+  follow_up_date?: string;
+
+  @ApiPropertyOptional({
+    description: 'Interview date (ISO 8601)',
+  })
+  @IsOptional()
+  @IsDateString({}, { message: 'Interview date must be a valid date' })
+  interview_scheduled_at?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(500)

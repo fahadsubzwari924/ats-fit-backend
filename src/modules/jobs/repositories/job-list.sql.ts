@@ -33,6 +33,7 @@ export const INTERVIEW_SUMMARIES_SQL = (scopeSql: string): string => `
            i.scheduled_at AS "scheduledAt",
            ${HAPPENED_AT} AS "happenedAt",
            i.interviewer_name AS "interviewerName",
+           i.reminder_at AS "reminderAt",
            ${IS_UPCOMING} AS "isUpcoming",
            ROW_NUMBER() OVER (
              PARTITION BY i.job_application_id, ${IS_UPCOMING}
@@ -68,3 +69,38 @@ export const ACTIVE_RUNS_SQL = (scopeSql: string): string => `
      AND bj.state = ANY($3)
      AND bj.created_at > LOCALTIMESTAMP - make_interval(mins => $4)
    ORDER BY bj.job_application_id, bj.created_at DESC`;
+
+/**
+ * $1 user id, $2 preview length. Newest note per job (cut to the preview
+ * length) with the job's note count, in one pass.
+ */
+export const NOTE_SUMMARIES_SQL = (scopeSql: string): string => `
+  SELECT DISTINCT ON (n.job_application_id)
+         n.job_application_id AS "jobApplicationId",
+         n.id,
+         LEFT(n.body, $2) AS body,
+         char_length(n.body) > $2 AS "isTruncated",
+         n.created_at AS "createdAt",
+         COUNT(*) OVER (PARTITION BY n.job_application_id)::int AS "notesCount"
+    FROM job_application_notes n
+    JOIN job_applications ja ON ja.id = n.job_application_id
+   WHERE ja.user_id = $1${scopeSql}
+   ORDER BY n.job_application_id, n.created_at DESC, n.id DESC`;
+
+/**
+ * $1 user id, $2 now. Per job, the upcoming pending interview whose
+ * reminder is due, earliest reminder first (any interview, not only the
+ * next one).
+ */
+export const DUE_INTERVIEW_REMINDERS_SQL = (scopeSql: string): string => `
+  SELECT DISTINCT ON (i.job_application_id)
+         i.job_application_id AS "jobApplicationId",
+         i.id AS "interviewId",
+         i.scheduled_at AS "scheduledAt",
+         i.reminder_at AS "reminderAt"
+    FROM job_application_interviews i
+    JOIN job_applications ja ON ja.id = i.job_application_id
+   WHERE ja.user_id = $1${scopeSql}
+     AND ${IS_UPCOMING}
+     AND i.reminder_at <= $2
+   ORDER BY i.job_application_id, i.reminder_at ASC, i.scheduled_at ASC`;

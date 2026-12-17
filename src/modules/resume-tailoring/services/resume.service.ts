@@ -8,7 +8,7 @@ import { BadRequestException } from '../../../shared/exceptions/custom-http-exce
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, MoreThanOrEqual, Repository } from 'typeorm';
+import { FindOptionsWhere, IsNull, MoreThanOrEqual, Repository } from 'typeorm';
 import { ResumeGeneration } from '../../../database/entities/resume-generations.entity';
 import { Resume } from '../../../database/entities/resume.entity';
 import { User, UserPlan } from '../../../database/entities/user.entity';
@@ -392,6 +392,7 @@ export class ResumeService {
       bucketName: bucket,
       key: record.pdf_s3_key,
     });
+    await this.recordFirstPdfDownload(record.id, userId);
 
     const user = await this.userRepository.findOne({
       where: { id: userId },
@@ -404,6 +405,17 @@ export class ResumeService {
     );
 
     return { buffer, filename };
+  }
+
+  /** Keeps the first download date (the tracker's "what you sent", Q16). */
+  private async recordFirstPdfDownload(
+    generationId: string,
+    userId: string,
+  ): Promise<void> {
+    await this.resumeGenerationRepository.update(
+      { id: generationId, user_id: userId, pdf_downloaded_at: IsNull() },
+      { pdf_downloaded_at: new Date() },
+    );
   }
 
   /**

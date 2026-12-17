@@ -85,6 +85,10 @@ export class ResumeGeneration {
   @Column({ name: 'page_count', type: 'int', nullable: true })
   page_count: number | null;
 
+  /** First download of the tailored PDF (Q16: "ready" from that day). */
+  @Column({ name: 'pdf_downloaded_at', type: 'timestamptz', nullable: true })
+  pdf_downloaded_at: Date | null;
+
   @Column('jsonb', { nullable: true })
   job_analysis: any;
 

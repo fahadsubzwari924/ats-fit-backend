@@ -10,6 +10,7 @@ import {
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
 import { User } from '../../database/entities/user.entity';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 describe('JobApplicationService (create paths)', () => {
   const userId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -43,6 +44,10 @@ describe('JobApplicationService (create paths)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JobApplicationService,
+        {
+          provide: JobApplicationNoteService,
+          useValue: { recordLegacyNotesField: jest.fn() },
+        },
         {
           provide: getRepositoryToken(JobApplication),
           useValue: jobApplicationRepository,
@@ -145,6 +150,33 @@ describe('JobApplicationService (create paths)', () => {
         service.createJobApplication({ ...createInput, user_id: otherUserId }),
       ).rejects.toThrow(NotFoundException);
       expect(jobApplicationRepository.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createJobApplication dates (T3)', () => {
+    it('saves follow_up_date and interview_scheduled_at', async () => {
+      const created = await service.createJobApplication({
+        user_id: userId,
+        company_name: 'Acme',
+        job_position: 'Engineer',
+        application_source: ApplicationSource.DIRECT_APPLY,
+        status: ApplicationStatus.APPLIED,
+        applied_at: '2026-12-10T09:00:00.000Z',
+        follow_up_date: '2026-12-17T09:00:00.000Z',
+        interview_scheduled_at: '2026-12-20T15:00:00.000Z',
+      });
+
+      expect(created.follow_up_date.toISOString()).toBe(
+        '2026-12-17T09:00:00.000Z',
+      );
+      expect(created.interview_scheduled_at.toISOString()).toBe(
+        '2026-12-20T15:00:00.000Z',
+      );
+      expect(created.status_history[0]).toMatchObject({
+        from: null,
+        to: ApplicationStatus.APPLIED,
+        effective_at: '2026-12-10T09:00:00.000Z',
+      });
     });
   });
 });

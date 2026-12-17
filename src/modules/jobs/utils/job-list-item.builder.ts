@@ -20,9 +20,12 @@ import type {
   JobLatestGeneration,
   JobListItem,
   JobMatchScore,
+  JobNoteSummary,
 } from '../interfaces/job-list-item.interface';
+import type { JobListItemExtras } from '../interfaces/job-list-item-extras.interface';
 
 const NO_INTERVIEWS: JobInterviewSummary = { next: null, last: null };
+const NO_NOTES: JobNoteSummary = { count: 0, latest: null };
 
 /**
  * A check that could not run (verdict `unavailable`, score 0) or whose model
@@ -62,6 +65,7 @@ function toLatestGeneration(row: JobListRow): JobLatestGeneration | null {
     templateId: row.generationTemplateId,
     matchScore: toMatchScore(row.matchScoreBefore, row.matchScoreAfter),
     hasCoverLetter: row.hasCoverLetter === true,
+    pdfDownloadedAt: row.pdfDownloadedAt ?? null,
   };
 }
 
@@ -70,7 +74,9 @@ export function buildJobListItem(
   interviews: JobInterviewSummary | undefined,
   activeRun: JobActiveRunRow | undefined,
   now: Date,
+  extras: JobListItemExtras = {},
 ): JobListItem {
+  const notes = extras.notes ?? NO_NOTES;
   const stage = jobStageOf(row.status);
   const { next, last } = interviews ?? NO_INTERVIEWS;
   const latestGeneration = toLatestGeneration(row);
@@ -81,6 +87,9 @@ export function buildJobListItem(
       hasGeneration: latestGeneration !== null,
       hasActiveRun: activeRun !== undefined,
       nextInterviewAt: next?.scheduledAt ?? null,
+      nextInterviewId: next?.id ?? null,
+      nextInterviewReminderAt: next?.reminderAt ?? null,
+      dueInterviewReminder: extras.dueInterviewReminder ?? null,
       followUpDate: row.followUpDate,
       decisionDeadline: row.decisionDeadline,
       applicationDeadline: row.applicationDeadline,
@@ -107,6 +116,8 @@ export function buildJobListItem(
     nextInterview: next,
     lastInterview: last,
     activeRun: activeRun ? toActiveRun(activeRun) : null,
+    notesCount: notes.count,
+    latestNote: notes.latest,
     ...decision,
   };
 }

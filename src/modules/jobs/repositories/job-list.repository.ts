@@ -7,10 +7,12 @@ import {
   ACTIVE_BATCH_JOB_STATES,
   ACTIVE_RUN_MAX_AGE_MINUTES,
   ACTIVE_BATCH_RUN_STATUSES,
+  LATEST_NOTE_PREVIEW_LENGTH,
 } from '../constants/job-list.constants';
 import {
   ACTIVE_RUNS_SQL,
   INTERVIEW_SUMMARIES_SQL,
+  NOTE_SUMMARIES_SQL,
   scopeCondition,
 } from './job-list.sql';
 import type { JobListScope } from '../interfaces/job-list-filters.interface';
@@ -18,8 +20,12 @@ import type {
   JobActiveRunRow,
   JobInterviewRow,
   JobListRow,
+  JobNoteRow,
 } from '../interfaces/job-list-source-rows.interface';
-import type { JobInterviewSummary } from '../interfaces/job-list-item.interface';
+import type {
+  JobInterviewSummary,
+  JobNoteSummary,
+} from '../interfaces/job-list-item.interface';
 
 /**
  * Read queries behind `GET /jobs`. Never selects big text columns
@@ -74,6 +80,7 @@ export class JobListRepository {
       .addSelect('rg.match_score_before', 'matchScoreBefore')
       .addSelect('rg.match_score_after', 'matchScoreAfter')
       .addSelect('(rg.cover_letter IS NOT NULL)', 'hasCoverLetter')
+      .addSelect('rg.pdf_downloaded_at', 'pdfDownloadedAt')
       .where('ja.user_id = :userId', { userId });
     if (!scope.includeArchived) query.andWhere('ja.archived_at IS NULL');
     if (scope.jobId) query.andWhere('ja.id = :jobId', { jobId: scope.jobId });
@@ -101,6 +108,7 @@ export class JobListRepository {
           stage: row.stage,
           scheduledAt: row.scheduledAt,
           interviewerName: row.interviewerName,
+          reminderAt: row.reminderAt,
         };
       } else if (row.happenedAt) {
         summary.last = {
@@ -128,6 +136,30 @@ export class JobListRepository {
     const sql = ACTIVE_RUNS_SQL(scopeCondition(scope, params));
     const rows = await this.dataSource.query<JobActiveRunRow[]>(sql, params);
     return new Map(rows.map((row) => [row.jobApplicationId, row]));
+  }
+
+  /** Note count and newest note per job, in one query. */
+  async findNoteSummaries(
+    userId: string,
+    scope: JobListScope,
+  ): Promise<Map<string, JobNoteSummary>> {
+    const params: unknown[] = [userId, LATEST_NOTE_PREVIEW_LENGTH];
+    const sql = NOTE_SUMMARIES_SQL(scopeCondition(scope, params));
+    const rows = await this.dataSource.query<JobNoteRow[]>(sql, params);
+    return new Map(
+      rows.map((row) => [
+        row.jobApplicationId,
+        {
+          count: row.notesCount,
+          latest: {
+            id: row.id,
+            body: row.body,
+            isTruncated: row.isTruncated,
+            createdAt: row.createdAt,
+          },
+        },
+      ]),
+    );
   }
 
   /**

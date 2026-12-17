@@ -22,7 +22,7 @@ import { JwtAuthGuard } from '../auth/jwt.guard';
 import { TransformUserContext } from '../../shared/decorators/transform-user-context.decorator';
 import { RequestWithUserContext } from '../../shared/interfaces/request-user.interface';
 import type { UserContext as ResumeUserContext } from '../resume-tailoring/interfaces/user-context.interface';
-import { mapJobApplicationToResponse } from '../job-application/mappers/job-application-response.mapper';
+import { JobApplicationResponseService } from '../job-application/services/job-application-response.service';
 import { CreateJobDto } from './dtos/create-job.dto';
 import { JobWithFitResponseDto } from './dtos/job-with-fit-response.dto';
 import { JobPageService } from './services/job-page.service';
@@ -49,6 +49,7 @@ export class JobsController {
   constructor(
     private readonly jobPageService: JobPageService,
     private readonly jobListService: JobListService,
+    private readonly responseService: JobApplicationResponseService,
   ) {}
 
   @Get()
@@ -121,8 +122,10 @@ export class JobsController {
     };
   }
 
-  private toResponse(jobWithFit: JobWithFit): JobWithFitResponseDto {
+  private async toResponse(
+    jobWithFit: JobWithFit,
+  ): Promise<JobWithFitResponseDto> {
     const { job, ...fitOutcome } = jobWithFit;
-    return { job: mapJobApplicationToResponse(job), ...fitOutcome };
+    return { job: await this.responseService.toResponse(job), ...fitOutcome };
   }
 }

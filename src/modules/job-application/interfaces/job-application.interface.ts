@@ -43,6 +43,8 @@ export interface ICreateJobApplication {
   applied_at?: string;
   application_deadline?: Date | string;
   decision_deadline?: Date | string;
+  follow_up_date?: Date | string;
+  interview_scheduled_at?: Date | string;
   next_action?: string;
   resume_generation_id?: string;
   resume_content?: string;
@@ -125,6 +127,7 @@ export interface IJobApplicationQuery {
   sort_by?: string;
   sort_order?: 'ASC' | 'DESC';
   fields?: string[];
+  include_archived?: boolean;
 }
 
 export interface IJobApplicationStats {

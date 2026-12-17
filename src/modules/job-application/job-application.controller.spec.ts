@@ -1,5 +1,6 @@
 import { JobApplicationController } from './job-application.controller';
 import { JobApplicationService } from './job-application.service';
+import { JobApplicationResponseService } from './services/job-application-response.service';
 import { JobApplicationQueryDto } from './dtos/job-application-query.dto';
 import { RequestWithUserContext } from '../../shared/interfaces/request-user.interface';
 import { WorkMode } from './enums/work-mode.enum';
@@ -20,9 +21,12 @@ describe('JobApplicationController', () => {
     getJobApplications = jest
       .fn()
       .mockResolvedValue({ applications: [], total: 0 });
-    controller = new JobApplicationController({
-      getJobApplications,
-    } as unknown as JobApplicationService);
+    controller = new JobApplicationController(
+      { getJobApplications } as unknown as JobApplicationService,
+      {
+        toResponses: jest.fn().mockResolvedValue([]),
+      } as unknown as JobApplicationResponseService,
+    );
   });
 
   describe('getJobApplications filter pass-through', () => {

@@ -25,6 +25,8 @@ export interface JobLatestGeneration {
   templateId: string | null;
   matchScore: JobMatchScore | null;
   hasCoverLetter: boolean;
+  /** First download of the tailored PDF ("ready" since then, Q16); null if never. */
+  pdfDownloadedAt: Date | null;
 }
 
 export interface JobNextInterview {
@@ -32,6 +34,8 @@ export interface JobNextInterview {
   stage: InterviewStage;
   scheduledAt: Date;
   interviewerName: string | null;
+  /** When Home reminds the user (default: day before, 09:00 UTC). */
+  reminderAt: Date | null;
 }
 
 export interface JobLastInterview {
@@ -46,6 +50,19 @@ export interface JobInterviewSummary {
   last: JobLastInterview | null;
 }
 
+/** The newest note, cut to `LATEST_NOTE_PREVIEW_LENGTH` characters. */
+export interface JobLatestNote {
+  id: string;
+  body: string;
+  isTruncated: boolean;
+  createdAt: Date;
+}
+
+export interface JobNoteSummary {
+  count: number;
+  latest: JobLatestNote | null;
+}
+
 export interface JobActiveRun {
   batchJobId: string;
   /** The tailoring run (`GET /resume-tailoring/runs/:runId`). */
@@ -57,9 +74,22 @@ export interface JobActiveRun {
   steps: number;
 }
 
+/** An upcoming interview whose reminder time has come. */
+export interface JobDueInterviewReminder {
+  interviewId: string;
+  scheduledAt: Date;
+  reminderAt: Date;
+}
+
 export interface JobNextStep {
   kind: JobNextStepKind;
   dueAt?: Date;
+  /** prepare_interview: the interview the step is about. */
+  interviewId?: string;
+  /** prepare_interview only, when the interview has a reminder. */
+  reminderAt?: Date;
+  /** prepare_interview only: the reminder time has come ("Interview tomorrow"). */
+  reminderDue?: boolean;
 }
 
 export interface JobListItem {
@@ -82,6 +112,8 @@ export interface JobListItem {
   nextInterview: JobNextInterview | null;
   lastInterview: JobLastInterview | null;
   activeRun: JobActiveRun | null;
+  notesCount: number;
+  latestNote: JobLatestNote | null;
   needsYou: boolean;
   nextStep: JobNextStep;
   nextStepAt: Date | null;

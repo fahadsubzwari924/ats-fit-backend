@@ -8,6 +8,7 @@ import {
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
 import { User } from '../../database/entities/user.entity';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 import { BadRequestException } from '../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 
@@ -39,6 +40,10 @@ describe('JobApplicationService.updateJobApplication description lock', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JobApplicationService,
+        {
+          provide: JobApplicationNoteService,
+          useValue: { recordLegacyNotesField: jest.fn() },
+        },
         {
           provide: getRepositoryToken(JobApplication),
           useValue: { createQueryBuilder: jest.fn(() => queryBuilder), save },
@@ -82,11 +87,14 @@ describe('JobApplicationService.updateJobApplication description lock', () => {
   it('accepts the same description sent again', async () => {
     const updated = await service.updateJobApplication(
       applicationId,
-      { job_description: `  ${savedDescription}  `, notes: 'call Friday' },
+      {
+        job_description: `  ${savedDescription}  `,
+        next_action: 'call Friday',
+      },
       { userId },
     );
 
-    expect(updated.notes).toBe('call Friday');
+    expect(updated.next_action).toBe('call Friday');
   });
 
   it('accepts updates that do not touch the description', async () => {

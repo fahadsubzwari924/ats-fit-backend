@@ -7,7 +7,9 @@ import {
   IsInt,
   Min,
   IsEmail,
+  ValidateIf,
 } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { InterviewStage } from '../enums/interview-stage.enum';
 import { InterviewFormat } from '../enums/interview-format.enum';
 import { InterviewOutcome } from '../enums/interview-outcome.enum';
@@ -31,6 +33,15 @@ export class CreateJobApplicationInterviewDto {
   @IsOptional()
   @IsDateString()
   completed_at?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'When Home reminds you (ISO 8601). null = no reminder. Omitted: the day before the interview at 09:00 UTC (kept when the date does not change).',
+    nullable: true,
+  })
+  @ValidateIf((_dto, value) => value !== null && value !== undefined)
+  @IsDateString()
+  reminder_at?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -78,6 +89,15 @@ export class UpdateJobApplicationInterviewDto {
   @IsOptional()
   @IsDateString()
   completed_at?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'When Home reminds you (ISO 8601). null = no reminder. Omitted: the day before the interview at 09:00 UTC (kept when the date does not change).',
+    nullable: true,
+  })
+  @ValidateIf((_dto, value) => value !== null && value !== undefined)
+  @IsDateString()
+  reminder_at?: string | null;
 
   @IsOptional()
   @IsInt()

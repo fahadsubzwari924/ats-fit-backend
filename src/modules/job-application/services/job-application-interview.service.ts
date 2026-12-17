@@ -13,6 +13,7 @@ import {
   CreateJobApplicationInterviewDto,
   UpdateJobApplicationInterviewDto,
 } from '../dtos/job-application-interview.dto';
+import { resolveInterviewReminderAt } from '../utils/default-interview-reminder';
 
 @Injectable()
 export class JobApplicationInterviewService {
@@ -42,11 +43,17 @@ export class JobApplicationInterviewService {
     dto: CreateJobApplicationInterviewDto,
   ): Promise<JobApplicationInterview> {
     await this.assertOwnership(jobApplicationId, userId);
+    const scheduledAt = dto.scheduled_at ? new Date(dto.scheduled_at) : null;
     const interview = this.interviewRepository.create({
       job_application_id: jobApplicationId,
       ...dto,
-      scheduled_at: dto.scheduled_at ? new Date(dto.scheduled_at) : undefined,
+      scheduled_at: scheduledAt ?? undefined,
       completed_at: dto.completed_at ? new Date(dto.completed_at) : undefined,
+      reminder_at: resolveInterviewReminderAt(
+        dto.reminder_at,
+        scheduledAt,
+        null,
+      ),
     });
     return this.interviewRepository.save(interview);
   }
@@ -62,14 +69,24 @@ export class JobApplicationInterviewService {
       jobApplicationId,
       interviewId,
     );
+    const scheduledAt = dto.scheduled_at
+      ? new Date(dto.scheduled_at)
+      : interview.scheduled_at;
+    const reminderAt = resolveInterviewReminderAt(
+      dto.reminder_at,
+      scheduledAt,
+      {
+        scheduledAt: interview.scheduled_at ?? null,
+        reminderAt: interview.reminder_at ?? null,
+      },
+    );
     Object.assign(interview, {
       ...dto,
-      scheduled_at: dto.scheduled_at
-        ? new Date(dto.scheduled_at)
-        : interview.scheduled_at,
+      scheduled_at: scheduledAt,
       completed_at: dto.completed_at
         ? new Date(dto.completed_at)
         : interview.completed_at,
+      reminder_at: reminderAt,
     });
     return this.interviewRepository.save(interview);
   }

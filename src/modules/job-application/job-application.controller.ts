@@ -25,6 +25,7 @@ import {
   UpdateJobApplicationDto,
   JobApplicationQueryDto,
 } from './dtos/job-application.dto';
+import { JobApplicationStatsQueryDto } from './dtos/job-application-query.dto';
 import {
   JobApplicationResponseDto,
   JobApplicationListResponseDto,
@@ -32,7 +33,7 @@ import {
   JobApplicationTagsResponseDto,
 } from './dtos/job-application-response.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
-import { mapJobApplicationToResponse } from './mappers/job-application-response.mapper';
+import { JobApplicationResponseService } from './services/job-application-response.service';
 import { RequestWithUserContext } from '../../shared/interfaces/request-user.interface';
 import { SelectFields } from '../../shared/decorators/select-fields.decorator';
 
@@ -43,7 +44,10 @@ import { SelectFields } from '../../shared/decorators/select-fields.decorator';
 export class JobApplicationController {
   private readonly logger = new Logger(JobApplicationController.name);
 
-  constructor(private readonly jobApplicationService: JobApplicationService) {}
+  constructor(
+    private readonly jobApplicationService: JobApplicationService,
+    private readonly responseService: JobApplicationResponseService,
+  ) {}
 
   @Post()
   async createJobApplication(
@@ -58,7 +62,7 @@ export class JobApplicationController {
         user_id: userContext?.userId,
         ...dto,
       });
-    return mapJobApplicationToResponse(jobApplication);
+    return this.responseService.toResponse(jobApplication);
   }
 
   @Get()
@@ -100,6 +104,7 @@ export class JobApplicationController {
         deadline_to: query.deadline_to,
         follow_up_from: query.follow_up_from,
         follow_up_to: query.follow_up_to,
+        include_archived: query.include_archived ?? false,
         limit: query.limit || 20,
         offset: query.offset || 0,
         sort_by: query.sort_by || 'created_at',
@@ -108,7 +113,7 @@ export class JobApplicationController {
       });
 
     return {
-      applications: applications.map((app) => mapJobApplicationToResponse(app)),
+      applications: await this.responseService.toResponses(applications),
       total,
       count: applications.length,
       offset: query.offset || 0,
@@ -117,20 +122,21 @@ export class JobApplicationController {
   }
 
   @Get('stats')
+  @ApiOperation({
+    summary:
+      'Application statistics (archived excluded unless include_archived=true)',
+  })
   async getJobApplicationStats(
-    @SelectFields() fields: string[],
+    @Query() query: JobApplicationStatsQueryDto,
     @Req() request: RequestWithUserContext,
   ): Promise<JobApplicationStatsResponseDto> {
     this.logger.log('Generating job application statistics');
 
     const userContext = request?.userContext;
-    const stats = await this.jobApplicationService.getJobApplicationStats({
-      userId: userContext?.userId,
-    });
-
-    // Field selection could be applied to stats as well if needed
-    // For now, we return the full stats object
-    return stats;
+    return this.jobApplicationService.getJobApplicationStats(
+      { userId: userContext?.userId },
+      query.include_archived ?? false,
+    );
   }
 
   @Get('tags')
@@ -192,7 +198,7 @@ export class JobApplicationController {
       fields,
     );
 
-    return mapJobApplicationToResponse(application);
+    return this.responseService.toResponse(application);
   }
 
   @Put(':id')
@@ -228,7 +234,7 @@ export class JobApplicationController {
       { ...dto },
       { userId: userContext?.userId },
     );
-    return mapJobApplicationToResponse(application);
+    return this.responseService.toResponse(application);
   }
 
   @Delete(':id')
