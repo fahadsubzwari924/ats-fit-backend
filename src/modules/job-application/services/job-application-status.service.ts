@@ -78,13 +78,13 @@ export class JobApplicationStatusService {
       const job = await lockOwnedJobOrThrow(manager, jobApplicationId, userId);
       const decision = resolveStatusUndo(job.status_history, userId, now);
       if (decision.canUndo === false) {
+        const isWindowPassed =
+          decision.refusal === StatusUndoRefusal.WINDOW_PASSED;
         throw new ConflictException(
-          decision.refusal === StatusUndoRefusal.WINDOW_PASSED
-            ? UNDO_WINDOW_PASSED_MESSAGE
-            : NOTHING_TO_UNDO_MESSAGE,
-          ERROR_CODES.CONFLICT,
-          undefined,
-          { reason: decision.refusal },
+          isWindowPassed ? UNDO_WINDOW_PASSED_MESSAGE : NOTHING_TO_UNDO_MESSAGE,
+          isWindowPassed
+            ? ERROR_CODES.STATUS_UNDO_WINDOW_PASSED
+            : ERROR_CODES.STATUS_UNDO_NOTHING_TO_UNDO,
         );
       }
       const { entry, entryIndex } = decision;

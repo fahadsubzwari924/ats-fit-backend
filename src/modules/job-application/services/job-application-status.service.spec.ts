@@ -135,7 +135,7 @@ describe('JobApplicationStatusService', () => {
       service.undoLastStatusChange(jobId, userId, late),
     ).rejects.toMatchObject({
       status: 409,
-      response: { details: { reason: 'window_passed' } },
+      response: { errorCode: 'ERR_STATUS_UNDO_WINDOW_PASSED' },
     });
     expect(stored.status).toBe(ApplicationStatus.APPLIED);
   });
@@ -157,7 +157,7 @@ describe('JobApplicationStatusService', () => {
       service.undoLastStatusChange(jobId, userId, now),
     ).rejects.toMatchObject({
       status: 409,
-      response: { details: { reason: 'nothing_to_undo' } },
+      response: { errorCode: 'ERR_STATUS_UNDO_NOTHING_TO_UNDO' },
     });
   });
 

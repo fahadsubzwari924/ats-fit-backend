@@ -66,7 +66,7 @@ export class JobApplicationStatusController {
   @ApiResponse({
     status: 409,
     description:
-      'Nothing to undo (details.reason nothing_to_undo) or the 60 s window passed (window_passed)',
+      'Nothing to undo (code ERR_STATUS_UNDO_NOTHING_TO_UNDO) or the 60 s window passed (ERR_STATUS_UNDO_WINDOW_PASSED)',
   })
   async undoStatusChange(
     @Param('id', ParseUUIDPipe) id: string,
