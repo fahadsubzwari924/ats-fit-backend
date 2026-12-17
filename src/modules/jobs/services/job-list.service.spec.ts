@@ -23,6 +23,7 @@ describe('JobListService', () => {
     findJobIdByGeneration: jest.Mock;
   };
   let service: JobListService;
+  let reminderRepository: { findDueReminders: jest.Mock };
 
   beforeEach(() => {
     repository = {
@@ -74,7 +75,13 @@ describe('JobListService', () => {
       ),
       findJobIdByGeneration: jest.fn(),
     };
-    service = new JobListService(repository as never);
+    reminderRepository = {
+      findDueReminders: jest.fn(() => Promise.resolve(new Map())),
+    };
+    service = new JobListService(
+      repository as never,
+      reminderRepository as never,
+    );
   });
 
   it("loads only the signed-in user's jobs, hiding archived by default", async () => {
@@ -88,6 +95,34 @@ describe('JobListService', () => {
     );
     expect(repository.findActiveRuns).toHaveBeenCalledWith(userId, scope);
     expect(repository.findNoteSummaries).toHaveBeenCalledWith(userId, scope);
+    expect(reminderRepository.findDueReminders).toHaveBeenCalledWith(
+      userId,
+      scope,
+      now,
+    );
+  });
+
+  it('a due reminder on any upcoming interview makes the job need you', async () => {
+    reminderRepository.findDueReminders.mockResolvedValueOnce(
+      new Map([
+        [
+          'c',
+          {
+            interviewId: 'int-c2',
+            scheduledAt: new Date('2027-01-10T10:00:00Z'),
+            reminderAt: new Date('2026-12-17T09:00:00Z'),
+          },
+        ],
+      ]),
+    );
+    const page = await service.listJobs(userId, { ...filters, limit: 3 }, now);
+    const job = page.items.find((item) => item.id === 'c');
+    expect(job?.needsYou).toBe(true);
+    expect(job?.nextStep).toMatchObject({
+      kind: 'prepare_interview',
+      interviewId: 'int-c2',
+      reminderDue: true,
+    });
   });
 
   it('returns notesCount and latestNote per job (0 / null without notes)', async () => {

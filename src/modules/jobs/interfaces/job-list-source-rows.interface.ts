@@ -63,6 +63,14 @@ export interface JobActiveRunRow {
   stage: TailoringStage | null;
 }
 
+/** The earliest due reminder among a job's upcoming interviews. */
+export interface JobDueReminderRow {
+  jobApplicationId: string;
+  interviewId: string;
+  scheduledAt: Date;
+  reminderAt: Date;
+}
+
 /** The newest note of a job with the job's note count. */
 export interface JobNoteRow {
   jobApplicationId: string;

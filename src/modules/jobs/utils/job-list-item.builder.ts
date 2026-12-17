@@ -22,6 +22,7 @@ import type {
   JobMatchScore,
   JobNoteSummary,
 } from '../interfaces/job-list-item.interface';
+import type { JobListItemExtras } from '../interfaces/job-list-item-extras.interface';
 
 const NO_INTERVIEWS: JobInterviewSummary = { next: null, last: null };
 const NO_NOTES: JobNoteSummary = { count: 0, latest: null };
@@ -73,8 +74,9 @@ export function buildJobListItem(
   interviews: JobInterviewSummary | undefined,
   activeRun: JobActiveRunRow | undefined,
   now: Date,
-  notes: JobNoteSummary = NO_NOTES,
+  extras: JobListItemExtras = {},
 ): JobListItem {
+  const notes = extras.notes ?? NO_NOTES;
   const stage = jobStageOf(row.status);
   const { next, last } = interviews ?? NO_INTERVIEWS;
   const latestGeneration = toLatestGeneration(row);
@@ -85,7 +87,9 @@ export function buildJobListItem(
       hasGeneration: latestGeneration !== null,
       hasActiveRun: activeRun !== undefined,
       nextInterviewAt: next?.scheduledAt ?? null,
+      nextInterviewId: next?.id ?? null,
       nextInterviewReminderAt: next?.reminderAt ?? null,
+      dueInterviewReminder: extras.dueInterviewReminder ?? null,
       followUpDate: row.followUpDate,
       decisionDeadline: row.decisionDeadline,
       applicationDeadline: row.applicationDeadline,

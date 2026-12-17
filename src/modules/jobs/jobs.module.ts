@@ -10,6 +10,7 @@ import { JobFitService } from './services/job-fit.service';
 import { JobDetailsFillService } from './services/job-details-fill.service';
 import { JobListService } from './services/job-list.service';
 import { JobListRepository } from './repositories/job-list.repository';
+import { JobInterviewReminderRepository } from './repositories/job-interview-reminder.repository';
 import { JobByGenerationController } from './controllers/job-by-generation.controller';
 
 /**
@@ -30,6 +31,7 @@ import { JobByGenerationController } from './controllers/job-by-generation.contr
     JobDetailsFillService,
     JobListService,
     JobListRepository,
+    JobInterviewReminderRepository,
   ],
   /** Tailoring runs save pasted jobs through `POST /jobs`'s service (J4). */
   exports: [JobPageService],

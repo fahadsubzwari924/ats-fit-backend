@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { NotFoundException } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { JobListRepository } from '../repositories/job-list.repository';
+import { JobInterviewReminderRepository } from '../repositories/job-interview-reminder.repository';
 import { buildJobListItem } from '../utils/job-list-item.builder';
 import {
   computeJobListStats,
@@ -25,11 +26,14 @@ export const JOB_NOT_FOUND_MESSAGE = 'Job not found';
  * Needs-you and next-step rules depend on interviews, runs and dates, so they
  * are computed in memory over a light projection of all the user's jobs (a
  * few hundred rows at most), which keeps filtering, `sort=next_step`, totals
- * and stats correct across pages. Four queries per request, no N+1.
+ * and stats correct across pages. Five queries per request, no N+1.
  */
 @Injectable()
 export class JobListService {
-  constructor(private readonly jobListRepository: JobListRepository) {}
+  constructor(
+    private readonly jobListRepository: JobListRepository,
+    private readonly reminderRepository: JobInterviewReminderRepository,
+  ) {}
 
   async listJobs(
     userId: string,
@@ -79,10 +83,11 @@ export class JobListService {
   ): Promise<JobListItem[]> {
     const rows = await this.jobListRepository.findJobRows(userId, scope);
     if (!rows.length) return [];
-    const [interviews, activeRuns, notes] = await Promise.all([
+    const [interviews, activeRuns, notes, dueReminders] = await Promise.all([
       this.jobListRepository.findInterviewSummaries(userId, scope, now),
       this.jobListRepository.findActiveRuns(userId, scope),
       this.jobListRepository.findNoteSummaries(userId, scope),
+      this.reminderRepository.findDueReminders(userId, scope, now),
     ]);
     return rows.map((row) =>
       buildJobListItem(
@@ -90,7 +95,10 @@ export class JobListService {
         interviews.get(row.id),
         activeRuns.get(row.id),
         now,
-        notes.get(row.id),
+        {
+          notes: notes.get(row.id),
+          dueInterviewReminder: dueReminders.get(row.id),
+        },
       ),
     );
   }

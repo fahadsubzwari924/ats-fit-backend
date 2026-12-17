@@ -74,9 +74,18 @@ export interface JobActiveRun {
   steps: number;
 }
 
+/** An upcoming interview whose reminder time has come. */
+export interface JobDueInterviewReminder {
+  interviewId: string;
+  scheduledAt: Date;
+  reminderAt: Date;
+}
+
 export interface JobNextStep {
   kind: JobNextStepKind;
   dueAt?: Date;
+  /** prepare_interview: the interview the step is about. */
+  interviewId?: string;
   /** prepare_interview only, when the interview has a reminder. */
   reminderAt?: Date;
   /** prepare_interview only: the reminder time has come ("Interview tomorrow"). */

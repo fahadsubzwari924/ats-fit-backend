@@ -35,12 +35,14 @@ function isReminderDue(
 
 function prepareInterviewStep(
   interviewAt: Date,
+  interviewId: string | null | undefined,
   reminderAt: Date | null | undefined,
   now: Date,
 ): JobNextStep {
   const step: JobNextStep = {
     kind: JobNextStepKind.PREPARE_INTERVIEW,
     dueAt: interviewAt,
+    ...(interviewId ? { interviewId } : {}),
   };
   if (!reminderAt) return step;
   return {
@@ -52,7 +54,8 @@ function prepareInterviewStep(
 
 /**
  * "Needs you" rules in priority order (owner-approved, Q6): run in progress,
- * interview in the next 7 days or whose reminder is due, follow-up date reached, a new offer (not yet
+ * an interview reminder due (earliest one, any upcoming interview) or an
+ * interview in the next 7 days, follow-up date reached, a new offer (not yet
  * accepted) with a decision deadline, Saved job with a tailored resume. Null when none applies.
  */
 export function resolveNeedsYouStep(
@@ -61,6 +64,15 @@ export function resolveNeedsYouStep(
 ): JobNextStep | null {
   if (context.stage === JobStage.CLOSED) return null;
   if (context.hasActiveRun) return { kind: JobNextStepKind.VIEW_PROGRESS };
+  const dueReminder = context.dueInterviewReminder;
+  if (dueReminder) {
+    return prepareInterviewStep(
+      dueReminder.scheduledAt,
+      dueReminder.interviewId,
+      dueReminder.reminderAt,
+      now,
+    );
+  }
   const interviewAt = context.nextInterviewAt;
   if (
     interviewAt &&
@@ -69,6 +81,7 @@ export function resolveNeedsYouStep(
   ) {
     return prepareInterviewStep(
       interviewAt,
+      context.nextInterviewId,
       context.nextInterviewReminderAt,
       now,
     );
