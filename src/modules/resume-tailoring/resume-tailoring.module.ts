@@ -206,6 +206,8 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
     KeywordMatchScoringService,
     GenerationSourceService,
     GenerationChangesService,
+    // Account deletion removes tailored PDFs from the same bucket.
+    TailoredResumePdfStorageService,
   ],
 })
 export class ResumeTailoringModule {}
