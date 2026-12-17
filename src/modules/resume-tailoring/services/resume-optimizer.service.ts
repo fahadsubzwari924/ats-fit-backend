@@ -25,6 +25,7 @@ import {
 import { BulletRelevanceScoringService } from './bullet-relevance-scoring.service';
 import { ExperienceTechAllowlistService } from './experience-tech-allowlist.service';
 import { SummaryGroundingContext } from '../interfaces/summary-grounding.interface';
+import { SENTENCE_PATTERN } from '../constants/summary.constants';
 import {
   collectResumeText,
   extractMetricTokens,
@@ -661,8 +662,14 @@ export class ResumeOptimizerService {
       .replace(/\s{2,}/g, ' ')
       .trim();
 
-    const sentences = paragraph.match(/[^.!?]+[.!?]+/g) ?? [paragraph];
-    return sentences.slice(0, 3).join(' ').trim();
+    // A sentence ends at . ! ? followed by a space or the end, so dotted
+    // names ("Node.js") and decimals ("99.9%") stay in one piece.
+    const sentences = paragraph.match(SENTENCE_PATTERN) ?? [paragraph];
+    return sentences
+      .slice(0, 3)
+      .map((sentence) => sentence.trim())
+      .join(' ')
+      .trim();
   }
 
   /**
