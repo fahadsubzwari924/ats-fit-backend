@@ -12,7 +12,7 @@ describe('ResumeUploadService', () => {
   const uploaded = {
     id: 'resume-1',
     fileName: 'cv.pdf',
-    s3Url: 'https://bucket/user-1-cv.pdf',
+    s3Url: 'https://bucket.s3.us-east-1.amazonaws.com/user-1-cv.pdf',
   };
 
   let service: ResumeUploadService;
@@ -43,13 +43,21 @@ describe('ResumeUploadService', () => {
 
   it('returns the upload with async processing info when queueing succeeds', async () => {
     await expect(service.uploadAndProcess(USER_ID, file)).resolves.toEqual({
-      ...uploaded,
+      id: 'resume-1',
+      fileName: 'cv.pdf',
       asyncProcessing: {
         processingId: 'extract-1',
         status: QueueMessageStatus.QUEUED,
         message: 'Resume processing initiated',
       },
     });
+  });
+
+  it('never sends the storage URL of the private file to the client', async () => {
+    const response = await service.uploadAndProcess(USER_ID, file);
+
+    expect(response).not.toHaveProperty('s3Url');
+    expect(JSON.stringify(response)).not.toContain('amazonaws');
   });
 
   it('rolls back the upload and fails when queueing fails', async () => {

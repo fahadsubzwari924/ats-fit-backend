@@ -131,17 +131,29 @@ export class S3Service {
     );
   }
 
+  /**
+   * Presigned GET URL for a private object. `responseContentDisposition`
+   * becomes the `Content-Disposition` S3 sends back (e.g. to download the
+   * file under its original name). The URL is a credential: never log it.
+   */
   async getSignedUrl(params: {
     bucketName: string;
     key: string;
     expiresIn?: number;
+    responseContentDisposition?: string;
   }): Promise<string> {
-    const { bucketName, key, expiresIn = 3600 } = params;
+    const {
+      bucketName,
+      key,
+      expiresIn = 3600,
+      responseContentDisposition,
+    } = params;
 
     try {
       const command = new GetObjectCommand({
         Bucket: bucketName,
         Key: key,
+        ResponseContentDisposition: responseContentDisposition,
       });
 
       const url = await getSignedUrl(this.s3Client, command, { expiresIn });

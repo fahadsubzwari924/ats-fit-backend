@@ -14,6 +14,8 @@ export interface PastResume {
   deletesAt: Date;
   /** Bytes; null when unknown (no linked file and no stored size). */
   fileSize: number | null;
+  /** The original file is stored: `GET /users/past-resumes/:extractId/download` works. */
+  canDownload: boolean;
   /** Not stored yet (R4); always null for now. */
   pageCount: number | null;
   questionsAnswered: number;
