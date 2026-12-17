@@ -62,7 +62,6 @@ export class CoverLetterStateRepository {
         'candidate_content',
         'company_name',
         'job_position',
-        'effective_pdf_s3_key',
       ],
     });
     if (!row?.job_analysis || !row.candidate_content) return null;
@@ -71,7 +70,6 @@ export class CoverLetterStateRepository {
       candidateContent: row.candidate_content as Record<string, unknown>,
       companyName: row.company_name ?? '',
       jobPosition: row.job_position ?? '',
-      ...(row.effective_pdf_s3_key ? { hasUsersResume: true } : {}),
     };
   }
 

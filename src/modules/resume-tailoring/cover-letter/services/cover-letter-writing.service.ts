@@ -72,9 +72,11 @@ export class CoverLetterWritingService {
     if (!isClaimed) return this.views.getView(generationId, userId);
 
     try {
-      const input = storedInput.hasUsersResume
-        ? await this.views.withUsersResume(storedInput, generationId, userId)
-        : storedInput;
+      const input = await this.views.withUsersResume(
+        storedInput,
+        generationId,
+        userId,
+      );
       const letter = await this.generator.write(input);
       const isSaved = await this.states.completeWriting(
         generationId,
