@@ -5,17 +5,13 @@ import {
 } from '../../../shared/utils/subscription-access.util';
 import { SubscriptionStatus } from '../enums/subscription-status.enum';
 import { SubscriptionOverviewStatus } from '../enums/subscription-overview.enum';
+import { CheckoutRefusalReason } from '../enums/checkout-refusal.enum';
+import { resolveCheckoutRefusal } from './checkout-eligibility.util';
 import {
   CheckoutEligibility,
   SubscriptionOverview,
   SubscriptionOverviewInput,
 } from '../interfaces/subscription-overview.interface';
-
-/** Statuses after which the user can buy Pro again only once `ends_at` passes. */
-const ENDING_STATUSES: readonly SubscriptionStatus[] = [
-  SubscriptionStatus.SCHEDULED_CANCEL,
-  SubscriptionStatus.PAST_DUE,
-];
 
 /**
  * The subscription the Plan tab is about: the newest one that still gives
@@ -55,34 +51,19 @@ export function toOverviewStatus(
   }
 }
 
-/**
- * Mirrors the checkout endpoint's refusal (`is_active && !is_cancelled`)
- * and also refuses while a cancelling or past-due Pro is still paid for
- * (`ends_at > now`), which is what S4 adds to the endpoint.
- */
+/** Same rule as the checkout endpoint (`resolveCheckoutRefusal`). */
 export function resolveCheckoutEligibility(
   subscriptions: UserSubscription[],
   now: Date,
 ): CheckoutEligibility {
-  const isRenewing = subscriptions.some(
-    (subscription) => subscription.is_active && !subscription.is_cancelled,
-  );
-  if (isRenewing) {
-    return { canStartCheckout: false, canStartAgainOn: null };
-  }
-
-  const stillPaidUntil = subscriptions
-    .filter(
-      (subscription) =>
-        ENDING_STATUSES.includes(subscription.status) &&
-        subscription.ends_at > now,
-    )
-    .map((subscription) => subscription.ends_at)
-    .sort((a, b) => b.getTime() - a.getTime())[0];
-
-  return stillPaidUntil
-    ? { canStartCheckout: false, canStartAgainOn: stillPaidUntil }
-    : { canStartCheckout: true, canStartAgainOn: null };
+  const refusal = resolveCheckoutRefusal(subscriptions, now);
+  return {
+    canStartCheckout: refusal === null,
+    canStartAgainOn:
+      refusal?.reason === CheckoutRefusalReason.PRO_STILL_ACTIVE
+        ? refusal.endsOn
+        : null,
+  };
 }
 
 export function buildSubscriptionOverview(

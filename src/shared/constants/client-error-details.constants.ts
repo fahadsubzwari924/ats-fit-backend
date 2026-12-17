@@ -11,6 +11,8 @@ export const ERROR_CODES_WITH_CLIENT_DETAILS: ReadonlySet<string> = new Set([
   ERROR_CODES.RATE_LIMIT_EXCEEDED,
   // The user's own letter: current version, text and edit time (L1 409).
   ERROR_CODES.COVER_LETTER_VERSION_CONFLICT,
+  // When the user's own paid Pro ends (S4 409): `{ endsOn }`.
+  ERROR_CODES.PRO_STILL_ACTIVE,
   ResumeReplacementErrorCode.REPLACEMENT_QUOTA_EXCEEDED,
   ResumeReplacementErrorCode.ONBOARDING_RESUME_CHANGE_LIMIT_REACHED,
   ResumeReplacementErrorCode.RESUME_READING_RETRY_LIMIT_REACHED,
