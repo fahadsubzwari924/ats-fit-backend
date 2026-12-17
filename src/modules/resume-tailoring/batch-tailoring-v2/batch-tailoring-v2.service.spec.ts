@@ -32,6 +32,7 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
       jobRelevanceService as never,
       enrichmentService as never,
       { assertOwnedJob: jest.fn() } as never,
+      {} as never,
     );
 
     const outcome = await service.enqueueBatch({
@@ -76,6 +77,7 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
       jobRelevanceService as never,
       {} as never,
       jobTailoringLink as never,
+      {} as never,
     );
 
     await expect(

@@ -10,7 +10,6 @@ import { Queue } from 'bull';
 import { DataSource, Repository } from 'typeorm';
 import { BatchTailoringRun } from '../../../database/entities/batch-tailoring-run.entity';
 import { BatchTailoringJob } from '../../../database/entities/batch-tailoring-job.entity';
-import { ResumeGeneration } from '../../../database/entities/resume-generations.entity';
 import { User, UserPlan } from '../../../database/entities/user.entity';
 import {
   BadRequestException,
@@ -21,7 +20,6 @@ import {
 } from '../../../shared/exceptions/custom-http-exceptions';
 import { HttpStatus } from '@nestjs/common';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
-import { generateResumeFilename } from '../../../shared/utils/resume-filename.util';
 import {
   BATCH_V2_MAX_JOBS,
   BATCH_TAILORING_V2_JOB_NAME,
@@ -30,19 +28,16 @@ import {
 import type { BatchJobPayloadV2 } from './interfaces/batch-job-payload.interface';
 import type { SnapshotEvent } from './interfaces/batch-sse-event.interface';
 import type { UserContext } from '../interfaces/user-context.interface';
-import type {
-  BatchJobItemDto,
-  BatchJobResult,
-} from '../dtos/batch-generate.dto';
-import { classifyMatchScore } from '../services/match-score-classifier.service';
-import type { MatchScoreBlock } from '../interfaces/match-score-block.interface';
-import type {
-  BatchJobError,
-  BatchJobErrorCategory,
-} from '../interfaces/batch-job-error.interface';
+import type { BatchJobItemDto } from '../dtos/batch-generate.dto';
 import type { BatchJobRetryResponseDto } from '../dtos/batch-job-retry.dto';
 import type { EnqueueBatchV2JobDto } from './dto/enqueue-batch-v2.dto';
 import { JobTailoringLinkService } from '../../job-application/services/job-tailoring-link.service';
+import { BatchRunSnapshotBuilder } from './batch-run-snapshot.builder';
+import type {
+  EnqueuedBatch,
+  BatchEnqueueOutcome,
+  RetryFailedJobOptions,
+} from './interfaces/batch-enqueue.interface';
 
 /**
  * Hard cap on the number of times a single batch job may be manually retried
@@ -70,6 +65,7 @@ export class BatchTailoringV2Service {
     private readonly jobRelevanceService: JobRelevanceService,
     private readonly resumeProfileEnrichmentService: ResumeProfileEnrichmentService,
     private readonly jobTailoringLink: JobTailoringLinkService,
+    private readonly snapshotBuilder: BatchRunSnapshotBuilder,
   ) {}
 
   async enqueueBatch(args: {
@@ -78,13 +74,7 @@ export class BatchTailoringV2Service {
     templateId: string;
     resumeId?: string;
     acknowledgeLowFit?: boolean;
-  }): Promise<
-    | { kind: 'enqueued'; batchId: string; totalJobs: number }
-    | {
-        kind: 'low_fit_warning';
-        jobs: Array<{ jobIndex: number; relevance: JobRelevanceResult }>;
-      }
-  > {
+  }): Promise<BatchEnqueueOutcome> {
     if (!args.jobs.length) {
       throw new BadRequestException(
         'At least one job is required',
@@ -127,6 +117,7 @@ export class BatchTailoringV2Service {
           resume_id: args.resumeId ?? null,
           total_jobs: args.jobs.length,
           status: 'queued',
+          acknowledged_low_fit: args.acknowledgeLowFit ?? false,
         });
         const savedRun = await mgr.save(run);
 
@@ -190,7 +181,16 @@ export class BatchTailoringV2Service {
     this.logger.log(
       `Enqueued batch ${batchId} with ${args.jobs.length} jobs for user ${args.userContext.userId}`,
     );
-    return { kind: 'enqueued', batchId, totalJobs: args.jobs.length };
+    const enqueued: EnqueuedBatch = {
+      kind: 'enqueued',
+      batchId,
+      totalJobs: args.jobs.length,
+      jobs: jobRecords.map((record) => ({
+        id: record.id,
+        jobApplicationId: record.job_application_id,
+      })),
+    };
+    return enqueued;
   }
 
   /** 404 when any job id in the batch is not the caller's. */
@@ -269,6 +269,7 @@ export class BatchTailoringV2Service {
     batchId: string,
     jobId: string,
     userId: string,
+    options: RetryFailedJobOptions = {},
   ): Promise<BatchJobRetryResponseDto> {
     // 1. Load batch — 404 if not found
     const batch = await this.runRepo.findOne({ where: { id: batchId } });
@@ -328,6 +329,8 @@ export class BatchTailoringV2Service {
       { id: jobId },
       {
         state: 'queued',
+        stage: null,
+        stage_started_at: new Date(),
         error_message: null,
         started_at: null,
         completed_at: null,
@@ -335,6 +338,9 @@ export class BatchTailoringV2Service {
         retry_count: nextRetryCount,
       },
     );
+    if (options.reopenRun) {
+      await this.reopenRunForRetry(batchId);
+    }
 
     // Reload the run+job ids needed to construct the canonical processor
     // payload. We deliberately do NOT trust the in-memory `jobRecord` for
@@ -376,6 +382,7 @@ export class BatchTailoringV2Service {
       resumeId: batch.resume_id ?? undefined,
       userContext: await this.buildRetryUserContext(userId),
       jobApplicationId: refreshedJob.job_application_id ?? undefined,
+      acknowledgeLowFit: batch.acknowledged_low_fit,
     };
 
     await this.queue.add(BATCH_TAILORING_V2_JOB_NAME, payload, {
@@ -398,6 +405,22 @@ export class BatchTailoringV2Service {
       jobId,
       retryCount: nextRetryCount,
     };
+  }
+
+  /**
+   * The retried job no longer counts as failed and the run is running
+   * again, so it finishes (and reports its total time) once the retry ends.
+   * Runs before the job is re-queued, so a fast retry can't finish first.
+   */
+  private async reopenRunForRetry(batchId: string): Promise<void> {
+    await this.runRepo.query(
+      `UPDATE batch_tailoring_runs
+          SET failed_jobs = GREATEST(failed_jobs - 1, 0),
+              status = 'processing',
+              completed_at = NULL
+        WHERE id = $1`,
+      [batchId],
+    );
   }
 
   /**
@@ -464,155 +487,7 @@ export class BatchTailoringV2Service {
     if (!run) {
       throw new NotFoundException('Batch not found', ERROR_CODES.NOT_FOUND);
     }
-    const jobs = await this.jobRepo.find({
-      where: { batch_id: batchId },
-      relations: ['resume_generation'],
-      order: { job_index: 'ASC' },
-    });
-
-    // Resolve account fullName once so toResult can produce a stable, server-
-    // generated filename identical to the one the live SSE job_completed event
-    // emits. Without this, snapshot/replay paths return a result without
-    // `filename`, forcing the client to regenerate and creating a divergence
-    // between live vs. replayed downloads.
-    const user = await this.userRepo.findOne({
-      where: { id: run.user_id },
-      select: ['full_name'],
-    });
-    const candidateName = user?.full_name ?? '';
-
-    return {
-      batchId: run.id,
-      totalJobs: run.total_jobs,
-      status: run.status,
-      jobs: jobs.map((j) => ({
-        // DB UUID — what the FE uses as the `jobId` query parameter when
-        // calling the retry endpoint. Must literally be the row id (no
-        // synthesis), so retried events match snapshot rows.
-        id: j.id,
-        index: j.job_index,
-        jobPosition: j.job_position,
-        companyName: j.company_name,
-        state: j.state,
-        // Manual-retry counter (Task E). The FE hides the retry button once
-        // this reaches MAX_MANUAL_RETRIES (2).
-        retryCount: j.retry_count,
-        result:
-          j.state === 'completed' ? this.toResult(j, candidateName) : undefined,
-        error: this.parseErrorEnvelope(j.error_message, j.completed_at),
-      })),
-    };
-  }
-
-  /**
-   * Read-time shape detection for `batch_tailoring_jobs.error_message`.
-   *
-   * Three input shapes, one output shape:
-   * 1. `null` / empty → return `undefined` (job hasn't failed, or the column
-   *    has no payload).
-   * 2. JSON-encoded `BatchJobError` envelope (post-Task-D rows) → parse and
-   *    return as-is, defensively shape-checking the `category` field.
-   * 3. Plain-string legacy rows (pre-Task-D failures) → synthesize an
-   *    `UNKNOWN/retryable: true` envelope so the FE renders the legacy
-   *    string as the userMessage with a retry button.
-   *
-   * Migration-free: the DB column stays `text`, both shapes coexist forever.
-   */
-  private parseErrorEnvelope(
-    rawErrorMessage: string | null,
-    completedAt: Date | null,
-  ): BatchJobError | undefined {
-    if (!rawErrorMessage) return undefined;
-    const trimmed = rawErrorMessage.trim();
-    if (!trimmed) return undefined;
-
-    // Shape 2 — JSON envelope. Only try to parse when the payload begins
-    // with `{`; otherwise we'd waste a try/catch on every legacy row.
-    if (trimmed.startsWith('{')) {
-      try {
-        const parsed = JSON.parse(trimmed) as Partial<BatchJobError> | null;
-        if (
-          parsed &&
-          typeof parsed === 'object' &&
-          typeof parsed.category === 'string' &&
-          this.isValidCategory(parsed.category)
-        ) {
-          return {
-            category: parsed.category,
-            userMessage:
-              typeof parsed.userMessage === 'string' ? parsed.userMessage : '',
-            technicalDetail:
-              typeof parsed.technicalDetail === 'string'
-                ? parsed.technicalDetail
-                : '',
-            retryable:
-              typeof parsed.retryable === 'boolean' ? parsed.retryable : true,
-            occurredAt:
-              typeof parsed.occurredAt === 'string' ? parsed.occurredAt : '',
-          };
-        }
-        // JSON parsed but shape didn't match — fall through to legacy synth
-      } catch {
-        // Not valid JSON despite the leading `{` — fall through to legacy synth
-      }
-    }
-
-    // Shape 3 — legacy plain-string row. Synthesize a retryable UNKNOWN
-    // envelope so the FE renders consistently. `occurredAt` falls back to
-    // the job's completed_at when present (which it should be for any row
-    // that actually failed).
-    return {
-      category: 'UNKNOWN',
-      userMessage: trimmed,
-      technicalDetail: 'legacy-format',
-      retryable: true,
-      occurredAt: completedAt ? completedAt.toISOString() : '',
-    };
-  }
-
-  private isValidCategory(value: string): value is BatchJobErrorCategory {
-    return (
-      value === 'AI_TRUNCATION' ||
-      value === 'AI_OVERLOAD' ||
-      value === 'AI_PARSING' ||
-      value === 'NETWORK' ||
-      value === 'LOW_FIT' ||
-      value === 'UNKNOWN'
-    );
-  }
-
-  private toResult(
-    job: BatchTailoringJob,
-    candidateName: string,
-  ): BatchJobResult {
-    const rg = job.resume_generation;
-    // Build the canonical block when both columns are populated. Otherwise
-    // emit `null` — the legacy fallback (substituting changes_diff coverage
-    // values) has been removed; absence is rendered explicitly on the FE.
-    const matchScore: MatchScoreBlock | null =
-      rg?.matchScoreBefore != null && rg?.matchScoreAfter != null
-        ? classifyMatchScore(rg.matchScoreBefore, rg.matchScoreAfter)
-        : null;
-    return {
-      jobPosition: job.job_position,
-      companyName: job.company_name,
-      jobDescription: job.job_description,
-      status: 'success',
-      resumeGenerationId: rg?.id,
-      filename: generateResumeFilename(candidateName, job.job_position),
-      keywordsAdded: rg?.keywords_added ?? 0,
-      sectionsChanged: this.extractSectionsChanged(rg ?? null),
-      matchScore,
-      // TODO: remove after FE migration lands
-      matchScoreBefore: rg?.matchScoreBefore ?? undefined,
-      matchScoreAfter: rg?.matchScoreAfter ?? undefined,
-    };
-  }
-
-  private extractSectionsChanged(rg: ResumeGeneration | null): number {
-    if (!rg?.changes_diff) return 0;
-    return (
-      (rg.changes_diff as { sectionsChanged?: number }).sectionsChanged ?? 0
-    );
+    const [snapshot] = await this.snapshotBuilder.build([run], userId);
+    return snapshot;
   }
 }

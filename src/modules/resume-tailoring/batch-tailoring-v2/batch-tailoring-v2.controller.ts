@@ -165,7 +165,12 @@ export class BatchTailoringV2Controller {
     // If batch already reached a terminal state, send the snapshot and close —
     // the batch_completed event was emitted before this client subscribed, so
     // done$ would never fire and the heartbeat would run forever without this.
-    const terminalStatuses = ['completed', 'partial', 'failed'] as const;
+    const terminalStatuses = [
+      'completed',
+      'partial',
+      'failed',
+      'cancelled',
+    ] as const;
     if (
       terminalStatuses.includes(
         snapshot.status as (typeof terminalStatuses)[number],

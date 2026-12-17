@@ -1,0 +1,53 @@
+import { MigrationInterface, QueryRunner } from 'typeorm';
+
+const OPEN_JOBS_INDEX = 'IDX_batch_tailoring_jobs_open_stage_started';
+
+/**
+ * J4: tailoring as a background run with real stages.
+ *
+ *  - `batch_tailoring_jobs.stage`: the named pipeline step the job is in
+ *    (`reading_job` → `matching` → `rewriting` → `building_pdf` → `saving`);
+ *    NULL while queued and for rows from before this change.
+ *  - `batch_tailoring_jobs.stage_started_at`: when the current step (or the
+ *    wait in the queue) began. Defaults to now so the stuck-job sweep has a
+ *    clock for every row, old ones included.
+ *  - `batch_tailoring_runs.dismissed_at`: hidden from the jobs tray.
+ *  - `batch_tailoring_runs.acknowledged_low_fit`: the user accepted the
+ *    low-fit warning for this run, so a manual retry doesn't stop on it.
+ *  - A partial index over unfinished jobs keeps the sweep cheap.
+ */
+export class AddTailoringRunStages1816500000000 implements MigrationInterface {
+  name = 'AddTailoringRunStages1816500000000';
+
+  public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      ALTER TABLE "batch_tailoring_jobs"
+        ADD COLUMN IF NOT EXISTS "stage" varchar(20) NULL,
+        ADD COLUMN IF NOT EXISTS "stage_started_at" timestamptz NOT NULL DEFAULT now()
+    `);
+    await queryRunner.query(`
+      ALTER TABLE "batch_tailoring_runs"
+        ADD COLUMN IF NOT EXISTS "dismissed_at" timestamptz NULL,
+        ADD COLUMN IF NOT EXISTS "acknowledged_low_fit" boolean NOT NULL DEFAULT false
+    `);
+    await queryRunner.query(`
+      CREATE INDEX IF NOT EXISTS "${OPEN_JOBS_INDEX}"
+        ON "batch_tailoring_jobs" ("stage_started_at")
+        WHERE "state" NOT IN ('completed', 'failed', 'cancelled')
+    `);
+  }
+
+  public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`DROP INDEX IF EXISTS "${OPEN_JOBS_INDEX}"`);
+    await queryRunner.query(`
+      ALTER TABLE "batch_tailoring_runs"
+        DROP COLUMN IF EXISTS "acknowledged_low_fit",
+        DROP COLUMN IF EXISTS "dismissed_at"
+    `);
+    await queryRunner.query(`
+      ALTER TABLE "batch_tailoring_jobs"
+        DROP COLUMN IF EXISTS "stage_started_at",
+        DROP COLUMN IF EXISTS "stage"
+    `);
+  }
+}

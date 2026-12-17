@@ -82,6 +82,12 @@ export const ERROR_CODES = {
   // the hard cap is enforced via `batch_tailoring_jobs.retry_count >= 2`.
   JOB_NOT_RETRYABLE: 'ERR_JOB_NOT_RETRYABLE',
   RETRY_LIMIT_EXCEEDED: 'ERR_RETRY_LIMIT_EXCEEDED',
+  // Tailoring runs (J4). JOB_DETAILS_REQUIRED → a saved job has no
+  // description, position or company to tailor from (or one outside the
+  // input limits). JOB_NOT_CANCELLABLE → only a queued run job can be
+  // removed from its run.
+  JOB_DETAILS_REQUIRED: 'ERR_JOB_DETAILS_REQUIRED',
+  JOB_NOT_CANCELLABLE: 'ERR_JOB_NOT_CANCELLABLE',
 
   // Job (job_applications row) errors. JOB_DESCRIPTION_LOCKED → the job
   // already has a description; fit and tailoring are built on it, so it

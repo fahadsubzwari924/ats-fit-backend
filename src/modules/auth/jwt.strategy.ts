@@ -18,7 +18,10 @@ import { ERROR_CODES } from '../../shared/constants/error-codes';
  * where the EventSource browser API cannot send custom Authorization headers.
  * All other endpoints must use the `Authorization: Bearer` header.
  */
-const ssePaths = [/\/batch\/v2\/[^/]+\/events$/];
+const ssePaths = [
+  /\/batch\/v2\/[^/]+\/events$/,
+  /\/resume-tailoring\/runs\/events$/,
+];
 
 const ssePathExtractor = (req: Request): string | null => {
   if (!req?.url) return null;

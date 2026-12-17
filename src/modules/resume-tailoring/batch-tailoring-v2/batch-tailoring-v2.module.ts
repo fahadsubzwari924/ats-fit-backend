@@ -15,6 +15,21 @@ import { AuthModule } from '../../auth/auth.module';
 import { RateLimitModule } from '../../rate-limit/rate-limit.module';
 import { JobRelevanceModule } from '../../job-relevance/job-relevance.module';
 import { JobApplicationModule } from '../../job-application/job-application.module';
+import { JobsModule } from '../../jobs/jobs.module';
+import { QueueMessage } from '../../../database/entities/queue-message.entity';
+import { BatchRunLifecycleService } from './batch-run-lifecycle.service';
+import { RunEventsPublisher } from './run-events.publisher';
+import { BatchRunSnapshotBuilder } from './batch-run-snapshot.builder';
+import { RunJobStageReporter } from './run-job-stage-reporter';
+import { TailoringRunEventsGateway } from './tailoring-run-events.gateway';
+import { TailoringRunsController } from './tailoring-runs.controller';
+import { TailoringRunsService } from './tailoring-runs.service';
+import { TailoringRunTrayService } from './tailoring-run-tray.service';
+import { TailoringRunStreamService } from './tailoring-run-stream.service';
+import { TailoringRunQuotaService } from './tailoring-run-quota.service';
+import { TailoringRunJobsResolver } from './tailoring-run-jobs.resolver';
+import { TailoringRunSweeperService } from './tailoring-run-sweeper.service';
+import { ResumeReadTrayRepository } from './repositories/resume-read-tray.repository';
 
 /**
  * BatchTailoringV2Module — owns all Batch-Tailoring V2 infrastructure.
@@ -26,6 +41,9 @@ import { JobApplicationModule } from '../../job-application/job-application.modu
  * - Provides BatchTailoringV2Processor as the queue consumer
  * - Provides BatchTailoringV2Service for enqueue + snapshot logic
  * - Mounts BatchTailoringV2Controller for the POST /resume-tailoring/batch/v2/generate route
+ * - Mounts TailoringRunsController (`/resume-tailoring/runs`, J4): the same
+ *   tables, queue and worker for 1–3 jobs, a per-user stream, the jobs tray
+ *   and a sweep that fails stuck jobs
  *
  * Imports ResumeTailoringModule directly (no forwardRef) to consume
  * ResumeGenerationOrchestratorService. The reverse dependency does not exist —
@@ -35,19 +53,37 @@ import { JobApplicationModule } from '../../job-application/job-application.modu
 @Module({
   imports: [
     BullModule.registerQueue({ name: BATCH_TAILORING_V2_QUEUE }),
-    TypeOrmModule.forFeature([BatchTailoringRun, BatchTailoringJob, User]),
+    TypeOrmModule.forFeature([
+      BatchTailoringRun,
+      BatchTailoringJob,
+      User,
+      QueueMessage,
+    ]),
     ResumeTailoringModule,
     forwardRef(() => AuthModule),
     forwardRef(() => RateLimitModule),
     JobRelevanceModule,
     JobApplicationModule,
+    JobsModule,
   ],
-  controllers: [BatchTailoringV2Controller],
+  controllers: [BatchTailoringV2Controller, TailoringRunsController],
   providers: [
     BatchTailoringV2EventsGateway,
     BatchTailoringV2Processor,
     BatchTailoringV2Service,
     BatchJobErrorClassifierService,
+    BatchRunLifecycleService,
+    RunEventsPublisher,
+    BatchRunSnapshotBuilder,
+    RunJobStageReporter,
+    TailoringRunEventsGateway,
+    TailoringRunsService,
+    TailoringRunTrayService,
+    TailoringRunStreamService,
+    TailoringRunQuotaService,
+    TailoringRunJobsResolver,
+    TailoringRunSweeperService,
+    ResumeReadTrayRepository,
   ],
   exports: [BatchTailoringV2EventsGateway, BatchTailoringV2Service],
 })

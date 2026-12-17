@@ -11,6 +11,7 @@ import {
 import { BatchTailoringRun } from './batch-tailoring-run.entity';
 import { ResumeGeneration } from './resume-generations.entity';
 import { JobApplication } from './job-application.entity';
+import { TailoringStage } from '../../modules/resume-tailoring/enums/tailoring-stage.enum';
 
 export type BatchJobState =
   | 'queued'
@@ -18,7 +19,9 @@ export type BatchJobState =
   | 'optimizing'
   | 'finalizing'
   | 'completed'
-  | 'failed';
+  | 'failed'
+  /** Removed from its run while still queued (J4). */
+  | 'cancelled';
 
 @Entity({ name: 'batch_tailoring_jobs' })
 @Index(['batch_id', 'job_index'])
@@ -48,6 +51,14 @@ export class BatchTailoringJob {
 
   @Column({ type: 'varchar', length: 20, default: 'queued' })
   state: BatchJobState;
+
+  /** Named pipeline step (J4); null while queued and for old rows. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  stage: TailoringStage | null;
+
+  /** When the current step, or the wait in the queue, began. */
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  stage_started_at: Date;
 
   @Column({ type: 'uuid', nullable: true })
   resume_generation_id: string | null;
