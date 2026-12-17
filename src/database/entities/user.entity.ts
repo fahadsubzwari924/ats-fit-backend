@@ -41,6 +41,13 @@ export class User {
   @Column()
   password: string;
 
+  /**
+   * When the password last changed (a reset). Tokens issued before it are
+   * rejected, which signs out every other device. NULL: never changed.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  password_changed_at: Date | null;
+
   @Column({
     type: 'enum',
     enum: UserPlan,

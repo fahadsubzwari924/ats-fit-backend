@@ -235,8 +235,11 @@ export class PasswordResetService {
 
       tokenRecord.used_at = new Date();
       await manager.save(PasswordResetToken, tokenRecord);
+      // Tokens issued before this moment stop working (JwtStrategy), so a
+      // reset signs out every device, including the one it was made on.
       await manager.update(User, tokenRecord.user_id, {
         password: hashedPassword,
+        password_changed_at: tokenRecord.used_at,
       });
 
       confirmedUserId = tokenRecord.user_id;
