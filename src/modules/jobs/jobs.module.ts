@@ -7,6 +7,7 @@ import { ResumeTailoringModule } from '../resume-tailoring/resume-tailoring.modu
 import { JobsController } from './jobs.controller';
 import { JobPageService } from './services/job-page.service';
 import { JobFitService } from './services/job-fit.service';
+import { JobDetailsFillService } from './services/job-details-fill.service';
 import { JobListService } from './services/job-list.service';
 import { JobListRepository } from './repositories/job-list.repository';
 import { JobByGenerationController } from './controllers/job-by-generation.controller';
@@ -23,6 +24,12 @@ import { JobByGenerationController } from './controllers/job-by-generation.contr
     ResumeTailoringModule,
   ],
   controllers: [JobsController, JobByGenerationController],
-  providers: [JobPageService, JobFitService, JobListService, JobListRepository],
+  providers: [
+    JobPageService,
+    JobFitService,
+    JobDetailsFillService,
+    JobListService,
+    JobListRepository,
+  ],
 })
 export class JobsModule {}

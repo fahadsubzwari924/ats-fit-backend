@@ -15,6 +15,7 @@ import type { UserContext } from '../../resume-tailoring/interfaces/user-context
 import { FitUnavailableReason } from '../enums/fit-unavailable-reason.enum';
 import { JobFitService } from './job-fit.service';
 import { JobPageService } from './job-page.service';
+import { JobDetailsFillService } from './job-details-fill.service';
 
 describe('JobPageService', () => {
   const userContext: UserContext = {
@@ -55,6 +56,7 @@ describe('JobPageService', () => {
       jobApplicationService as never,
       jobTailoringLink as never,
       jobFitService,
+      new JobDetailsFillService(jobRepository as never),
     );
   });
 
@@ -175,6 +177,153 @@ describe('JobPageService', () => {
     await expect(recheck).rejects.toBeInstanceOf(BadRequestException);
     await expect(recheck).rejects.toMatchObject({
       response: { errorCode: ERROR_CODES.JOB_DESCRIPTION_REQUIRED },
+    });
+  });
+
+  describe('position and company from the job description', () => {
+    const readFit = {
+      ...scoredFit,
+      jobPosition: 'Senior Backend Engineer',
+      companyName: 'Globex',
+    };
+    const blankInput = {
+      userContext,
+      jobDescription: 'x'.repeat(80),
+      jobUrl: 'https://jobs.example.com/1',
+    };
+
+    it('keeps values the user typed and never overwrites them', async () => {
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({ ...readFit });
+
+      const created = await service.createJob(createInput);
+
+      expect(created.job.job_position).toBe('Engineer');
+      expect(created.job.company_name).toBe('Acme');
+      expect(created.detailsFromDescription).toEqual({
+        jobPosition: false,
+        companyName: false,
+      });
+      expect(created.detailsNeeded).toBe(false);
+      expect(jobRepository.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves empty fields as blank, then fills them from the fit', async () => {
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({ ...readFit });
+
+      const created = await service.createJob(blankInput);
+
+      expect(jobApplicationService.createJobApplication).toHaveBeenCalledWith(
+        expect.objectContaining({ job_position: '', company_name: '' }),
+      );
+      expect(orchestrator.checkRelevanceOnly).toHaveBeenCalledWith(
+        expect.objectContaining({ jobPosition: '', companyName: '' }),
+      );
+      expect(jobRepository.update).toHaveBeenCalledWith(
+        { id: jobId },
+        { job_position: 'Senior Backend Engineer', company_name: 'Globex' },
+      );
+      expect(created.job.job_position).toBe('Senior Backend Engineer');
+      expect(created.job.company_name).toBe('Globex');
+      expect(created.detailsFromDescription).toEqual({
+        jobPosition: true,
+        companyName: true,
+      });
+      expect(created.detailsNeeded).toBe(false);
+    });
+
+    it('fills only the empty field when the user typed the other', async () => {
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({ ...readFit });
+
+      const created = await service.createJob({
+        ...blankInput,
+        companyName: 'Initech',
+      });
+
+      expect(jobRepository.update).toHaveBeenCalledWith(
+        { id: jobId },
+        { job_position: 'Senior Backend Engineer' },
+      );
+      expect(created.job.company_name).toBe('Initech');
+      expect(created.detailsFromDescription).toEqual({
+        jobPosition: true,
+        companyName: false,
+      });
+    });
+
+    it('asks the user when the description does not name the company', async () => {
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({
+        ...readFit,
+        companyName: '',
+      });
+
+      const created = await service.createJob(blankInput);
+
+      expect(created.job.company_name).toBe('');
+      expect(created.detailsFromDescription.companyName).toBe(false);
+      expect(created.detailsNeeded).toBe(true);
+    });
+
+    it('asks the user when the fit check could not run', async () => {
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({
+        verdict: JobRelevanceVerdict.UNAVAILABLE,
+        unavailableReason: JobRelevanceSkipReason.QUOTA_EXHAUSTED,
+        fitCheckUsed: false,
+        fitChecksRemaining: 0,
+      });
+
+      const created = await service.createJob(blankInput);
+
+      expect(created.fit).toBeNull();
+      expect(created.detailsFromDescription).toEqual({
+        jobPosition: false,
+        companyName: false,
+      });
+      expect(created.detailsNeeded).toBe(true);
+      expect(jobRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('asks the user when the fit check throws', async () => {
+      orchestrator.checkRelevanceOnly.mockRejectedValueOnce(new Error('boom'));
+
+      const created = await service.createJob(blankInput);
+
+      expect(created.detailsNeeded).toBe(true);
+    });
+
+    it('asks the user when saving the filled fields fails', async () => {
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({ ...readFit });
+      jobRepository.update
+        .mockResolvedValueOnce({ affected: 1 })
+        .mockRejectedValueOnce(new Error('db down'));
+
+      const created = await service.createJob(blankInput);
+
+      expect(created.job.job_position).toBe('');
+      expect(created.detailsFromDescription.jobPosition).toBe(false);
+      expect(created.detailsNeeded).toBe(true);
+    });
+
+    it('re-check fills fields that are still empty', async () => {
+      jobTailoringLink.assertOwnedJob.mockResolvedValueOnce({
+        id: jobId,
+        job_description: 'x'.repeat(80),
+        job_position: '',
+        company_name: 'Acme',
+      });
+      orchestrator.checkRelevanceOnly.mockResolvedValueOnce({ ...readFit });
+
+      const rechecked = await service.recheckFit(jobId, userContext);
+
+      expect(jobRepository.update).toHaveBeenCalledWith(
+        { id: jobId },
+        { job_position: 'Senior Backend Engineer' },
+      );
+      expect(rechecked.job.company_name).toBe('Acme');
+      expect(rechecked.detailsFromDescription).toEqual({
+        jobPosition: true,
+        companyName: false,
+      });
+      expect(rechecked.detailsNeeded).toBe(false);
     });
   });
 });

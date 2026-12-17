@@ -51,6 +51,14 @@ export const JOB_RELEVANCE_CONSTANTS = {
    * order — most critical first).
    */
   GAPS_MAX: 4,
+  /**
+   * Job title / company read from the job description by the same LLM call.
+   * Matches the 100-character limit on `POST /jobs` fields. Kept in sync
+   * with the `maxLength` on the tool's input_schema.
+   */
+  JOB_DETAILS: {
+    MAX_LENGTH: 100,
+  },
   CACHE: {
     TTL_SECONDS: 60 * 60 * 24,
     /**
@@ -74,8 +82,11 @@ export const JOB_RELEVANCE_CONSTANTS = {
      * - v6: key scoped by user id + active extract id. v5 keys were shared
      *   across users with the same profile version (0 for every
      *   non-enriched user), leaking one user's fit result to another.
+     * - v7: the tool also returns `jobPosition` / `companyName` read from
+     *   the job description (fills empty fields on a saved job). v6 entries
+     *   lack them, so a cache hit would leave those fields empty.
      */
-    KEY_PREFIX: 'relevance:v6',
+    KEY_PREFIX: 'relevance:v7',
     /** Key segment used when the caller has no user id (guest). */
     ANONYMOUS_USER_SEGMENT: 'anon',
     /** Key segment used when the profile has no known extract id. */

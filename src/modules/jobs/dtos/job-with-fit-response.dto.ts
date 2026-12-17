@@ -3,6 +3,15 @@ import { JobApplicationResponseDto } from '../../job-application/dtos/job-applic
 import { FitUnavailableReason } from '../enums/fit-unavailable-reason.enum';
 import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
 
+/** Which fields this request filled from the job description. */
+export class JobDetailsFromDescriptionDto {
+  @ApiProperty({ description: 'Position was filled: show "check it"' })
+  jobPosition: boolean;
+
+  @ApiProperty({ description: 'Company was filled: show "check it"' })
+  companyName: boolean;
+}
+
 /** Response of `POST /jobs` and `POST /jobs/:id/fit`. */
 export class JobWithFitResponseDto {
   @ApiProperty({ type: JobApplicationResponseDto })
@@ -25,4 +34,13 @@ export class JobWithFitResponseDto {
     nullable: true,
   })
   fitChecksRemaining: number | null;
+
+  @ApiProperty({ type: JobDetailsFromDescriptionDto })
+  detailsFromDescription: JobDetailsFromDescriptionDto;
+
+  @ApiProperty({
+    description:
+      'True while position or company is still empty: ask the user to type it and save with PUT /job-applications/:id',
+  })
+  detailsNeeded: boolean;
 }

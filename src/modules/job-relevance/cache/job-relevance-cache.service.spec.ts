@@ -5,13 +5,13 @@ const JOB_DESCRIPTION = 'Senior TypeScript engineer';
 describe('JobRelevanceCacheService.buildKey', () => {
   const cache = new JobRelevanceCacheService({} as never);
 
-  it('uses the v6 namespace and scopes the key by user and extract', () => {
+  it('uses the v7 namespace and scopes the key by user and extract', () => {
     const key = cache.buildKey(
       { userId: 'user-a', extractId: 'extract-1', profileVersion: 0 },
       JOB_DESCRIPTION,
     );
 
-    expect(key).toMatch(/^relevance:v6:user-a:extract-1:0:[0-9a-f]{40}$/);
+    expect(key).toMatch(/^relevance:v7:user-a:extract-1:0:[0-9a-f]{40}$/);
   });
 
   it('gives two users different keys for the same job and profile version', () => {

@@ -46,6 +46,14 @@ export interface JobRelevanceResult {
    * available; field is optional for fallback / fast-path / legacy entries.
    */
   mandatoryTechs?: MandatoryTechAnalysis[];
+  /**
+   * Job title as written in the job description, read by the same LLM
+   * call. Empty string when not stated or unsure; absent on fallback /
+   * fast-path / skipped / pre-v7 results.
+   */
+  jobPosition?: string;
+  /** Hiring company as written in the job description; same rules. */
+  companyName?: string;
   engine: JobRelevanceEngine;
   model: string | null;
   latencyMs: number;
