@@ -1,5 +1,10 @@
 import { ApplicationStatus } from '../../../database/entities/job-application.entity';
-import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+import {
+  fitScoreOf,
+  resolveFitBand,
+} from '../../job-relevance/utils/fit-band.util';
+import { VERDICT_BY_BAND } from '../../job-relevance/constants/fit-band.constants';
+import { toWholeMatchScore } from '../../../shared/utils/whole-match-score.util';
 import { jobStageOf } from '../constants/job-stage.constants';
 import { resolveJobNextStep } from './job-next-step.resolver';
 import type {
@@ -16,27 +21,34 @@ import type {
 
 const NO_INTERVIEWS: JobInterviewSummary = { next: null, last: null };
 
+/**
+ * A check that could not run (verdict `unavailable`, score 0) or whose model
+ * failed (placeholder score) has no band: the list shows no fit rather than
+ * a misleading number.
+ */
 function toFit(row: JobListRow): JobFitSummary | null {
   if (row.fitScore === null || row.fitVerdict === null) return null;
-  // A check that could not run is stored as verdict `unavailable` (score 0);
-  // the list shows no fit rather than a misleading 0.
-  if (row.fitVerdict === JobRelevanceVerdict.UNAVAILABLE) return null;
-  return { score: Math.round(row.fitScore), verdict: row.fitVerdict };
+  const source = {
+    score: row.fitScore,
+    verdict: row.fitVerdict,
+    engine: row.fitEngine,
+    techStackLabel: row.fitTechStackLabel,
+  };
+  const bandInfo = resolveFitBand(source);
+  if (!bandInfo) return null;
+  return {
+    score: Math.round(fitScoreOf(source)),
+    ...bandInfo,
+    verdict: VERDICT_BY_BAND[bandInfo.band],
+  };
 }
 
-/** Match scores as whole numbers; null when the generation has no after score. */
+/** Match scores as whole numbers with a band; null without an after score. */
 export function toMatchScore(
   before: number | null,
   after: number | null,
 ): JobMatchScore | null {
-  if (after === null) return null;
-  const roundedAfter = Math.round(after);
-  const roundedBefore = before === null ? null : Math.round(before);
-  return {
-    before: roundedBefore,
-    after: roundedAfter,
-    delta: roundedBefore === null ? null : roundedAfter - roundedBefore,
-  };
+  return toWholeMatchScore(before, after);
 }
 
 function toLatestGeneration(row: JobListRow): JobLatestGeneration | null {

@@ -65,6 +65,8 @@ import { ExperienceTechAllowlistService } from './services/experience-tech-allow
 import { PromptVariantResolverService } from './services/prompt-variant-resolver.service';
 import { KeywordMatchScoringService } from './services/keyword-match-scoring.service';
 import { MatchScoreClassifierService } from './services/match-score-classifier.service';
+import { GenerationSourceService } from './generation-detail/services/generation-source.service';
+import { GenerationChangesService } from './generation-detail/services/generation-changes.service';
 
 import { ResumeReadingProgressService } from './services/resume-reading-progress.service';
 import { ResumeTextReaderService } from './services/resume-text-reader.service';
@@ -149,6 +151,10 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
     // Match score classifier — BE-side derivation of the canonical
     // MatchScoreBlock (improvementKind, improvementMessage, statusColor).
     MatchScoreClassifierService,
+    // One list of changes per generation (J5); also feeds the X-* header
+    // counts and the diff endpoint (KB 2).
+    GenerationSourceService,
+    GenerationChangesService,
     // Interceptors
     {
       provide: APP_INTERCEPTOR,
@@ -178,6 +184,8 @@ import { ResumeOwnerNameService } from './services/resume-owner-name.service';
     ActiveProfileQuestionsService,
     PromptVariantResolverService,
     KeywordMatchScoringService,
+    GenerationSourceService,
+    GenerationChangesService,
   ],
 })
 export class ResumeTailoringModule {}

@@ -86,6 +86,7 @@ describe('POST /resume-tailoring/generate usage', () => {
       {} as never,
       {} as never,
       rateLimitService as never,
+      { countsFor: jest.fn().mockResolvedValue(null) } as never,
     );
   });
 

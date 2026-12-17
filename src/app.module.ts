@@ -7,6 +7,7 @@ import { validationSchema } from './config/validation.schema';
 import { AuthModule } from './modules/auth/auth.module';
 import { ResumeTailoringModule } from './modules/resume-tailoring/resume-tailoring.module';
 import { BatchTailoringV2Module } from './modules/resume-tailoring/batch-tailoring-v2/batch-tailoring-v2.module';
+import { GenerationDetailModule } from './modules/resume-tailoring/generation-detail/generation-detail.module';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from './modules/auth/jwt.guard';
 import { SharedModule } from './shared/shared.module';
@@ -62,6 +63,7 @@ import { JobRelevanceModule } from './modules/job-relevance/job-relevance.module
     AuthModule,
     ResumeTailoringModule,
     BatchTailoringV2Module,
+    GenerationDetailModule,
     SharedModule,
     AtsMatchModule,
     UserModule,

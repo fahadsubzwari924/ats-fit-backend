@@ -11,7 +11,7 @@ describe('JobRelevanceCacheService.buildKey', () => {
       JOB_DESCRIPTION,
     );
 
-    expect(key).toMatch(/^relevance:v7:user-a:extract-1:0:[0-9a-f]{40}$/);
+    expect(key).toMatch(/^relevance:v8:user-a:extract-1:0:[0-9a-f]{40}$/);
   });
 
   it('gives two users different keys for the same job and profile version', () => {

@@ -4,20 +4,19 @@ import type { WorkMode } from '../../job-application/enums/work-mode.enum';
 import type { InterviewStage } from '../../job-application/enums/interview-stage.enum';
 import type { InterviewOutcome } from '../../job-application/enums/interview-outcome.enum';
 import type { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+import type { ScoreBandInfo } from '../../../shared/interfaces/score-band.interface';
+import type { WholeMatchScore } from '../../../shared/interfaces/whole-match-score.interface';
 import type { JobStage } from '../enums/job-stage.enum';
 import type { JobNextStepKind } from '../enums/job-next-step-kind.enum';
 
-export interface JobFitSummary {
+/** `band` / `bandLabel` from the shared fit-band function; `verdict` derived from it. */
+export interface JobFitSummary extends ScoreBandInfo {
   score: number;
   verdict: JobRelevanceVerdict;
 }
 
-/** Whole numbers. `before`/`delta` are null for generations without a before score. */
-export interface JobMatchScore {
-  before: number | null;
-  after: number;
-  delta: number | null;
-}
+/** Whole numbers with the band of `after`; see `WholeMatchScore`. */
+export type JobMatchScore = WholeMatchScore;
 
 export interface JobLatestGeneration {
   id: string;

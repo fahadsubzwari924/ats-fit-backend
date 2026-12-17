@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { ResumeGenerationResult } from '../interfaces/resume-generation.interface';
 import { MatchScoreBlock } from '../interfaces/match-score-block.interface';
 import { AsciiSafeJsonUtil } from '../../../shared/utils/ascii-safe-json.util';
+import type { GenerationChangeCounts } from '../generation-detail/interfaces/generation-change.interface';
 
 /**
  * JSON envelope shape returned by `buildJsonEnvelope`. Used by JSON-only
@@ -44,6 +45,7 @@ export class TailoredResumeResponseMapper {
     res: Response,
     result: ResumeGenerationResult,
     contentLength: number,
+    changeCounts: GenerationChangeCounts | null = null,
   ): void {
     if (result.kind !== 'pdf') return;
     res.set({
@@ -69,7 +71,24 @@ export class TailoredResumeResponseMapper {
       'X-Bullets-Quantified-Before': result.bulletsQuantifiedBefore.toString(),
       'X-Bullets-Quantified-After': result.bulletsQuantifiedAfter.toString(),
       'X-Bullets-Quantified-Total': result.bulletsQuantifiedTotal.toString(),
+      ...TailoredResumeResponseMapper.changeCountHeaders(changeCounts),
     });
+  }
+
+  /**
+   * KB 2: the card's counts from the same list of changes as the detail and
+   * the diff, instead of the optimizer's own estimates.
+   */
+  private static changeCountHeaders(
+    counts: GenerationChangeCounts | null,
+  ): Record<string, string> {
+    if (!counts) return {};
+    return {
+      'X-Keywords-Added': counts.keywordsAdded.toString(),
+      'X-Sections-Optimized': counts.sectionsChanged.toString(),
+      'X-Achievements-Quantified': counts.linesWithNewNumbers.toString(),
+      'X-Changes-Total': counts.total.toString(),
+    };
   }
 
   /**

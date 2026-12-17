@@ -13,11 +13,14 @@ import { JobRelevanceEngine } from '../enums/job-relevance-engine.enum';
 import { JobRelevanceDimensionLabel } from '../enums/job-relevance-dimension-label.enum';
 import type {
   JobRelevanceResult,
+  JobRelevanceDimension,
   JobRelevanceDimensions,
   MandatoryTechAnalysis,
 } from '../interfaces/job-relevance.interface';
 import type { JobDetailsFromDescription } from '../interfaces/job-details-from-description.interface';
 import { parseJobDetailsFromDescription } from '../parsers/job-details-from-description.parser';
+import { parseDimensionReason } from '../parsers/fit-reason.parser';
+import { UNSCORED_FIT_REASON } from '../constants/fit-reason.constants';
 
 interface ScoreParams {
   profileText: string;
@@ -292,7 +295,7 @@ export class JobRelevanceLlmClient {
     if (!verdictValues.includes(input.verdict as string)) return null;
 
     const dims = input.dimensions as
-      | Record<string, { score: number; label: string }>
+      | Record<string, { score: number; label: string; reason?: unknown }>
       | undefined;
     if (!dims?.techStack || !dims?.roleType || !dims?.experienceLevel) {
       return null;
@@ -365,16 +368,17 @@ export class JobRelevanceLlmClient {
       .slice(0, JOB_RELEVANCE_CONSTANTS.GAPS_MAX);
   }
 
-  private toDim(d: { score: number; label: string }): {
+  private toDim(d: {
     score: number;
-    label: JobRelevanceDimensionLabel;
-  } {
+    label: string;
+    reason?: unknown;
+  }): JobRelevanceDimension {
     const score = typeof d.score === 'number' ? Math.round(d.score) : 0;
     const labelValues = Object.values(JobRelevanceDimensionLabel) as string[];
     const label = labelValues.includes(d.label)
       ? (d.label as JobRelevanceDimensionLabel)
       : JobRelevanceDimensionLabel.PARTIAL;
-    return { score, label };
+    return { score, label, reason: parseDimensionReason(d.reason) };
   }
 
   private toResult(
@@ -400,12 +404,9 @@ export class JobRelevanceLlmClient {
       score: 50,
       verdict: JobRelevanceVerdict.MEDIUM,
       dimensions: {
-        techStack: { score: 0, label: JobRelevanceDimensionLabel.PARTIAL },
-        roleType: { score: 0, label: JobRelevanceDimensionLabel.PARTIAL },
-        experienceLevel: {
-          score: 0,
-          label: JobRelevanceDimensionLabel.PARTIAL,
-        },
+        techStack: this.unscoredDim(),
+        roleType: this.unscoredDim(),
+        experienceLevel: this.unscoredDim(),
       },
       gaps: [],
       strengths: [],
@@ -416,6 +417,14 @@ export class JobRelevanceLlmClient {
       cacheKey: null,
       computedAt: new Date().toISOString(),
       acknowledgedLowFit: false,
+    };
+  }
+
+  private unscoredDim(): JobRelevanceDimension {
+    return {
+      score: 0,
+      label: JobRelevanceDimensionLabel.PARTIAL,
+      reason: UNSCORED_FIT_REASON,
     };
   }
 

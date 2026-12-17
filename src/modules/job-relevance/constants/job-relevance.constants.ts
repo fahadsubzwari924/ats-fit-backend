@@ -1,8 +1,4 @@
 export const JOB_RELEVANCE_CONSTANTS = {
-  THRESHOLDS: {
-    LOW_MAX: 39,
-    MEDIUM_MAX: 65,
-  },
   LLM: {
     /**
      * Output token budget for the structured relevance response. Sized for
@@ -85,8 +81,11 @@ export const JOB_RELEVANCE_CONSTANTS = {
      * - v7: the tool also returns `jobPosition` / `companyName` read from
      *   the job description (fills empty fields on a saved job). v6 entries
      *   lack them, so a cache hit would leave those fields empty.
+     * - v8: each dimension carries a one-sentence `reason` (J7) and the
+     *   model's verdict uses the Strong / Good / Not recommended thresholds.
+     *   v7 entries have no reasons.
      */
-    KEY_PREFIX: 'relevance:v7',
+    KEY_PREFIX: 'relevance:v8',
     /** Key segment used when the caller has no user id (guest). */
     ANONYMOUS_USER_SEGMENT: 'anon',
     /** Key segment used when the profile has no known extract id. */

@@ -24,6 +24,8 @@ export function jobListRow(overrides: Partial<JobListRow> = {}): JobListRow {
     archivedAt: null,
     fitScore: null,
     fitVerdict: null,
+    fitEngine: null,
+    fitTechStackLabel: null,
     generationId: null,
     generationCreatedAt: null,
     generationTemplateId: null,

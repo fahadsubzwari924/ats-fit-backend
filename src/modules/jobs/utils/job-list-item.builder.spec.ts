@@ -1,4 +1,7 @@
 import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+import { JobRelevanceEngine } from '../../job-relevance/enums/job-relevance-engine.enum';
+import { JobRelevanceDimensionLabel } from '../../job-relevance/enums/job-relevance-dimension-label.enum';
+import { ScoreBand } from '../../../shared/enums/score-band.enum';
 import { ApplicationStatus } from '../../../database/entities/job-application.entity';
 import { JobStage } from '../enums/job-stage.enum';
 import { buildJobListItem, toMatchScore } from './job-list-item.builder';
@@ -65,12 +68,23 @@ describe('buildJobListItem', () => {
       { jobApplicationId: 'job-1', batchJobId: 'bj-1', state: 'analyzing' },
       now,
     );
-    expect(job.fit).toEqual({ score: 81, verdict: JobRelevanceVerdict.HIGH });
+    expect(job.fit).toEqual({
+      score: 81,
+      band: ScoreBand.STRONG,
+      bandLabel: 'Strong',
+      verdict: JobRelevanceVerdict.HIGH,
+    });
     expect(job.latestGeneration).toEqual({
       id: 'gen-1',
       createdAt: day(-1),
       templateId: 'tpl',
-      matchScore: { before: 61, after: 88, delta: 27 },
+      matchScore: {
+        before: 61,
+        after: 88,
+        delta: 27,
+        band: ScoreBand.STRONG,
+        bandLabel: 'Strong',
+      },
       hasCoverLetter: true,
     });
     expect(job.nextInterview?.scheduledAt).toEqual(interviewAt);
@@ -85,6 +99,55 @@ describe('buildJobListItem', () => {
       before: null,
       after: 70,
       delta: null,
+      band: ScoreBand.GOOD,
+      bandLabel: 'Good',
+    });
+  });
+
+  describe('fit band (J7)', () => {
+    const fitOf = (overrides: Parameters<typeof item>[0]) =>
+      item({ fitVerdict: JobRelevanceVerdict.MEDIUM, ...overrides }).fit;
+
+    it.each([
+      [64, ScoreBand.NOT_RECOMMENDED, JobRelevanceVerdict.LOW],
+      [65, ScoreBand.GOOD, JobRelevanceVerdict.MEDIUM],
+      [79, ScoreBand.GOOD, JobRelevanceVerdict.MEDIUM],
+      [80, ScoreBand.STRONG, JobRelevanceVerdict.HIGH],
+    ])('score %i → %s, verdict from the band', (score, band, verdict) => {
+      expect(fitOf({ fitScore: score })).toMatchObject({ band, verdict });
+    });
+
+    it('re-bands fits stored with the old thresholds', () => {
+      expect(
+        fitOf({ fitScore: 60, fitVerdict: JobRelevanceVerdict.MEDIUM }),
+      ).toMatchObject({
+        band: ScoreBand.NOT_RECOMMENDED,
+        verdict: JobRelevanceVerdict.LOW,
+      });
+    });
+
+    it('a tech-stack mismatch is Not recommended whatever the score', () => {
+      expect(
+        fitOf({
+          fitScore: 72,
+          fitTechStackLabel: JobRelevanceDimensionLabel.MISMATCH,
+        })?.band,
+      ).toBe(ScoreBand.NOT_RECOMMENDED);
+    });
+
+    it('a stored mismatch fit from before the cap shows 64', () => {
+      expect(
+        fitOf({
+          fitScore: 90,
+          fitTechStackLabel: JobRelevanceDimensionLabel.MISMATCH,
+        }),
+      ).toMatchObject({ score: 64, band: ScoreBand.NOT_RECOMMENDED });
+    });
+
+    it('a fit whose model failed shows as no fit', () => {
+      expect(
+        fitOf({ fitScore: 50, fitEngine: JobRelevanceEngine.FALLBACK }),
+      ).toBeNull();
     });
   });
 });

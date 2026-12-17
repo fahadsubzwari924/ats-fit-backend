@@ -5,6 +5,7 @@ import { JobRelevanceVerdict } from '../enums/job-relevance-verdict.enum';
 import { JobRelevanceEngine } from '../enums/job-relevance-engine.enum';
 import { JobRelevanceDimensionLabel } from '../enums/job-relevance-dimension-label.enum';
 import type { JobRelevanceResult } from '../interfaces/job-relevance.interface';
+import { KEYWORD_FAST_PATH_REASONS } from '../constants/fit-reason.constants';
 
 /**
  * Extracts a deduplicated keyword set from a raw job-description string.
@@ -63,6 +64,7 @@ export class JobRelevanceKeywordFastPathService {
         [],
         ['Strong keyword overlap between profile and job description'],
         JobRelevanceDimensionLabel.ALIGNED,
+        KEYWORD_FAST_PATH_REASONS.strongOverlap,
       );
     }
 
@@ -73,6 +75,7 @@ export class JobRelevanceKeywordFastPathService {
         ['Profile keywords show minimal overlap with this job description'],
         [],
         JobRelevanceDimensionLabel.MISMATCH,
+        KEYWORD_FAST_PATH_REASONS.weakOverlap,
       );
     }
 
@@ -85,14 +88,19 @@ export class JobRelevanceKeywordFastPathService {
     gaps: string[],
     strengths: string[],
     dimLabel: JobRelevanceDimensionLabel,
+    reasons: (typeof KEYWORD_FAST_PATH_REASONS)['strongOverlap'],
   ): JobRelevanceResult {
     return {
       score,
       verdict,
       dimensions: {
-        techStack: { score, label: dimLabel },
-        roleType: { score, label: dimLabel },
-        experienceLevel: { score, label: dimLabel },
+        techStack: { score, label: dimLabel, reason: reasons.techStack },
+        roleType: { score, label: dimLabel, reason: reasons.roleType },
+        experienceLevel: {
+          score,
+          label: dimLabel,
+          reason: reasons.experienceLevel,
+        },
       },
       gaps,
       strengths,

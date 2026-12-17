@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JobRelevanceService } from '../../job-relevance/job-relevance.service';
-import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
+import { isLowFit } from '../../job-relevance/utils/fit-band.util';
 import type { JobRelevanceProfileSource } from '../../job-relevance/interfaces/job-relevance-input.interface';
 import type { JobRelevanceResult } from '../../job-relevance/interfaces/job-relevance.interface';
 import { ResumeProfileEnrichmentService } from './resume-profile-enrichment.service';
@@ -182,10 +182,10 @@ export class ResumeGenerationOrchestratorService {
 
     const relevance = await relevancePromise;
 
-    const isLowFit =
-      relevance.verdict === JobRelevanceVerdict.LOW && !input.acknowledgeLowFit;
+    // Low fit = the Not recommended band, from the shared fit-band function.
+    const shouldWarnLowFit = isLowFit(relevance) && !input.acknowledgeLowFit;
 
-    if (isLowFit) {
+    if (shouldWarnLowFit) {
       abortController.abort();
       await tailorPromise;
       this.logger.log(

@@ -1,15 +1,18 @@
 import { Response } from 'express';
 import { TailoredResumeResponseMapper } from './tailored-resume-response.mapper';
 import { ResumeGenerationResult } from '../interfaces/resume-generation.interface';
+import { ScoreBand } from '../../../shared/enums/score-band.enum';
+import { countGenerationChanges } from '../generation-detail/builders/change-counts.builder';
 
 /** Mirrors Node's `_http_outgoing` validation. Anything outside this range
  *  causes `setHeader` to throw `ERR_INVALID_CHAR`. */
 const HTTP_HEADER_VALID_CHARS = /^[\t\x20-\x7e\x80-\xff]*$/;
 
-function buildResult(
-  overrides: Partial<ResumeGenerationResult> = {},
-): ResumeGenerationResult {
+type PdfResult = Extract<ResumeGenerationResult, { kind: 'pdf' }>;
+
+function buildResult(overrides: Partial<PdfResult> = {}): PdfResult {
   return {
+    kind: 'pdf',
     pdfContent: '',
     filename: 'resume.pdf',
     resumeGenerationId: 'gen-1',
@@ -35,6 +38,8 @@ function buildResult(
       before: 88,
       after: 95,
       delta: 7,
+      band: ScoreBand.STRONG,
+      bandLabel: 'Strong',
       improvementKind: 'already-strong',
       improvementMessage: 'Already a strong match — minor refinements applied',
       statusColor: 'success',
@@ -52,6 +57,36 @@ function buildResult(
 }
 
 describe('TailoredResumeResponseMapper', () => {
+  describe('applyHeaders counts from the change list (KB 2)', () => {
+    it('replaces the optimizer estimates with change-list counts', () => {
+      const captured: Record<string, string> = {};
+      const res = {
+        set: jest.fn((headers: Record<string, string>) => {
+          Object.assign(captured, headers);
+        }),
+      } as unknown as Response;
+      const counts = {
+        ...countGenerationChanges([]),
+        total: 5,
+        keywordsAdded: 3,
+        sectionsChanged: 2,
+        linesWithNewNumbers: 1,
+      };
+
+      TailoredResumeResponseMapper.applyHeaders(
+        res,
+        buildResult({ keywordsAdded: 9, sectionsOptimized: 9 }),
+        1024,
+        counts,
+      );
+
+      expect(captured['X-Keywords-Added']).toBe('3');
+      expect(captured['X-Sections-Optimized']).toBe('2');
+      expect(captured['X-Achievements-Quantified']).toBe('1');
+      expect(captured['X-Changes-Total']).toBe('5');
+    });
+  });
+
   describe('applyHeaders', () => {
     /**
      * Regression test for ERR_INVALID_CHAR. The em-dash (U+2014) in the

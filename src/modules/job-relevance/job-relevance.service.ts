@@ -7,6 +7,7 @@ import { JOB_RELEVANCE_CONSTANTS } from './constants/job-relevance.constants';
 import { JobRelevanceEngine } from './enums/job-relevance-engine.enum';
 import { JobRelevanceVerdict } from './enums/job-relevance-verdict.enum';
 import { JobRelevanceDimensionLabel } from './enums/job-relevance-dimension-label.enum';
+import { withFitBand } from './utils/fit-band.util';
 import { JobRelevanceSkipReason } from './enums/job-relevance-skip-reason.enum';
 import type { JobRelevanceResult } from './interfaces/job-relevance.interface';
 import type {
@@ -62,7 +63,7 @@ export class JobRelevanceService {
 
     const cached = await this.cache.get(cacheKey);
     if (cached) {
-      const hit: JobRelevanceResult = this.applyHardRequirementOverride({
+      const hit: JobRelevanceResult = withFitBand({
         ...cached,
         engine: JobRelevanceEngine.CACHE_HIT,
         cacheKey,
@@ -84,7 +85,7 @@ export class JobRelevanceService {
 
     const fast = this.fastPath.tryScore(profileText, input.jobDescription);
     if (fast) {
-      const result: JobRelevanceResult = this.applyHardRequirementOverride({
+      const result: JobRelevanceResult = withFitBand({
         ...fast,
         cacheKey,
       });
@@ -101,7 +102,7 @@ export class JobRelevanceService {
       abortSignal: input.abortSignal,
     });
 
-    const final: JobRelevanceResult = this.applyHardRequirementOverride({
+    const final: JobRelevanceResult = withFitBand({
       ...llmResult,
       cacheKey,
     });
@@ -186,24 +187,6 @@ export class JobRelevanceService {
     };
   }
 
-  /**
-   * Hard-requirement guard: when the techStack dimension is labelled Mismatch
-   * (score ≤ 39), the composite verdict is forced to LOW regardless of the
-   * other dimensions. Tech-stack mismatch on a tech role means the candidate
-   * cannot realistically apply, so role-type or experience-level alignment
-   * must not be allowed to pull the verdict up.
-   */
-  private applyHardRequirementOverride(
-    result: JobRelevanceResult,
-  ): JobRelevanceResult {
-    if (
-      result.dimensions.techStack.label === JobRelevanceDimensionLabel.MISMATCH
-    ) {
-      return { ...result, verdict: JobRelevanceVerdict.LOW };
-    }
-    return result;
-  }
-
   private isEnabled(): boolean {
     return (
       this.config.get<string>(JOB_RELEVANCE_CONSTANTS.FEATURE_FLAG_ENV) ===
@@ -277,7 +260,7 @@ export class JobRelevanceService {
     input: JobRelevanceInput,
     reason: JobRelevanceSkipReason,
   ): JobRelevanceResult {
-    const result = this.buildSkipped(reason);
+    const result = withFitBand(this.buildSkipped(reason));
     this.log(input, result);
     return result;
   }
@@ -287,7 +270,7 @@ export class JobRelevanceService {
       ? ` reason=${result.unavailableReason}`
       : '';
     this.logger.log(
-      `[JobRelevance] user=${input.userContext?.userId ?? 'anon'} engine=${result.engine} score=${result.score} verdict=${result.verdict} latencyMs=${result.latencyMs} cacheKey=${result.cacheKey ?? 'none'}${reasonSuffix}`,
+      `[JobRelevance] user=${input.userContext?.userId ?? 'anon'} engine=${result.engine} score=${result.score} band=${result.band ?? 'none'} verdict=${result.verdict} latencyMs=${result.latencyMs} cacheKey=${result.cacheKey ?? 'none'}${reasonSuffix}`,
     );
   }
 }

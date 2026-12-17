@@ -2,11 +2,18 @@ import type { JobRelevanceVerdict } from '../enums/job-relevance-verdict.enum';
 import type { JobRelevanceEngine } from '../enums/job-relevance-engine.enum';
 import type { JobRelevanceDimensionLabel } from '../enums/job-relevance-dimension-label.enum';
 import type { JobRelevanceSkipReason } from '../enums/job-relevance-skip-reason.enum';
+import type { ScoreBand } from '../../../shared/enums/score-band.enum';
 
 export interface JobRelevanceDimension {
   /** Integer in range [0, 100] */
   score: number;
   label: JobRelevanceDimensionLabel;
+  /**
+   * One short sentence on why this dimension scored as it did (J7). From the
+   * fit model, fixed wording for the keyword shortcut; absent on results
+   * cached or saved before it existed.
+   */
+  reason?: string;
 }
 
 export interface JobRelevanceDimensions {
@@ -33,12 +40,42 @@ export interface MandatoryTechAnalysis {
   evidence?: string;
 }
 
+/**
+ * One missing requirement (J7). Every entry comes from the model's list of
+ * must-have technologies, so `mustHave` is true; `inProfile` is false because
+ * the fit check reads the whole profile (a must-have it finds is not a gap).
+ */
+export interface FitGap {
+  name: string;
+  mustHave: boolean;
+  /**
+   * Always false for now: the fit check only reports must-haves it did not
+   * find in the profile. Kept so the client can show partial matches later.
+   */
+  inProfile: boolean;
+}
+
 export interface JobRelevanceResult {
   /** Weighted composite score, integer in range [0, 100] */
   score: number;
+  /**
+   * Kept for the current frontend: derived from `band` (Not recommended →
+   * low, Good → medium, Strong → high). Unchanged for results without a band
+   * (unavailable, or the model failed).
+   */
   verdict: JobRelevanceVerdict;
+  /**
+   * Strong / Good / Not recommended from the shared score-band function;
+   * null when there is no real score (unavailable, or the model failed).
+   * Absent only on raw results before `withFitBand` runs.
+   */
+  band?: ScoreBand | null;
+  bandLabel?: string | null;
   dimensions: JobRelevanceDimensions;
+  /** Missing must-haves as names (max 4); read by the current frontend. */
   gaps: string[];
+  /** The same gaps as objects (J7). */
+  gapDetails?: FitGap[];
   strengths: string[];
   /**
    * Structured enumeration of every mandatory technology the LLM identified
