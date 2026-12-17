@@ -1,3 +1,5 @@
+import type { ScoreBandInfo } from '../../../shared/interfaces/score-band.interface';
+
 /**
  * Canonical Match Score Block
  *
@@ -34,9 +36,11 @@ export type MatchScoreStatusColor = 'success' | 'warning' | 'muted';
  * `before` / `after` are integer percentages already clamped by the scorer
  * to [0, MATCH_SCORE_MAX_PERCENTAGE]. `delta` is `after - before` rounded to
  * an integer. `improvementMessage` is ready-to-display copy (no further
- * interpolation required on the FE).
+ * interpolation required on the FE). `band` / `bandLabel` come from the
+ * shared score-band function applied to `after` (Strong / Good / Not
+ * recommended).
  */
-export interface MatchScoreBlock {
+export interface MatchScoreBlock extends ScoreBandInfo {
   before: number;
   after: number;
   delta: number;

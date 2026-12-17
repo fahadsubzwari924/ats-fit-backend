@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { MatchScoreBlock } from '../interfaces/match-score-block.interface';
+import { describeScoreBand } from '../../../shared/utils/score-band.util';
 
 /**
  * Clamp an arbitrary numeric input to an integer in [0, 100].
@@ -43,6 +44,7 @@ export function classifyMatchScore(
       before: safeBefore,
       after: safeAfter,
       delta,
+      ...describeScoreBand(safeAfter),
       improvementKind: 'low-fit',
       statusColor: 'muted',
       improvementMessage:
@@ -55,6 +57,7 @@ export function classifyMatchScore(
       before: safeBefore,
       after: safeAfter,
       delta,
+      ...describeScoreBand(safeAfter),
       improvementKind: 'already-strong',
       statusColor: 'success',
       improvementMessage: 'Already a strong match — minor refinements applied',
@@ -66,6 +69,7 @@ export function classifyMatchScore(
       before: safeBefore,
       after: safeAfter,
       delta,
+      ...describeScoreBand(safeAfter),
       improvementKind: 'improved',
       statusColor: 'success',
       improvementMessage: `+${delta}% improvement`,
@@ -76,6 +80,7 @@ export function classifyMatchScore(
     before: safeBefore,
     after: safeAfter,
     delta,
+    ...describeScoreBand(safeAfter),
     improvementKind: 'flat',
     statusColor: 'warning',
     improvementMessage: `Match score: ${safeAfter}%`,
