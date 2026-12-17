@@ -1,5 +1,6 @@
 import type { ApplicationStatus } from '../../../database/entities/job-application.entity';
 import type { BatchJobState } from '../../../database/entities/batch-tailoring-job.entity';
+import type { TailoringStage } from '../../resume-tailoring/enums/tailoring-stage.enum';
 import type { WorkMode } from '../../job-application/enums/work-mode.enum';
 import type { InterviewStage } from '../../job-application/enums/interview-stage.enum';
 import type { InterviewOutcome } from '../../job-application/enums/interview-outcome.enum';
@@ -55,5 +56,7 @@ export interface JobInterviewRow {
 export interface JobActiveRunRow {
   jobApplicationId: string;
   batchJobId: string;
+  runId: string;
   state: BatchJobState;
+  stage: TailoringStage | null;
 }

@@ -31,5 +31,7 @@ import { JobByGenerationController } from './controllers/job-by-generation.contr
     JobListService,
     JobListRepository,
   ],
+  /** Tailoring runs save pasted jobs through `POST /jobs`'s service (J4). */
+  exports: [JobPageService],
 })
 export class JobsModule {}

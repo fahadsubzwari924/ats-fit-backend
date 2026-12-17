@@ -40,7 +40,16 @@ describe('JobListService', () => {
       findActiveRuns: jest.fn(() =>
         Promise.resolve(
           new Map([
-            ['a', { jobApplicationId: 'a', batchJobId: 'bj', state: 'queued' }],
+            [
+              'a',
+              {
+                jobApplicationId: 'a',
+                batchJobId: 'bj',
+                runId: 'run',
+                state: 'queued',
+                stage: null,
+              },
+            ],
           ]),
         ),
       ),
@@ -83,7 +92,11 @@ describe('JobListService', () => {
     expect(second.items.map((job) => job.id)).toEqual(['a']);
     expect(second.items[0].activeRun).toEqual({
       batchJobId: 'bj',
+      runId: 'run',
       status: 'queued',
+      stage: null,
+      step: 0,
+      steps: 5,
     });
   });
 

@@ -2,6 +2,7 @@ import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-ver
 import { JobRelevanceEngine } from '../../job-relevance/enums/job-relevance-engine.enum';
 import { JobRelevanceDimensionLabel } from '../../job-relevance/enums/job-relevance-dimension-label.enum';
 import { ScoreBand } from '../../../shared/enums/score-band.enum';
+import { TailoringStage } from '../../resume-tailoring/enums/tailoring-stage.enum';
 import { ApplicationStatus } from '../../../database/entities/job-application.entity';
 import { JobStage } from '../enums/job-stage.enum';
 import { buildJobListItem, toMatchScore } from './job-list-item.builder';
@@ -65,7 +66,13 @@ describe('buildJobListItem', () => {
         },
         last: null,
       },
-      { jobApplicationId: 'job-1', batchJobId: 'bj-1', state: 'analyzing' },
+      {
+        jobApplicationId: 'job-1',
+        batchJobId: 'bj-1',
+        runId: 'run-1',
+        state: 'analyzing',
+        stage: TailoringStage.REWRITING,
+      },
       now,
     );
     expect(job.fit).toEqual({
@@ -88,7 +95,14 @@ describe('buildJobListItem', () => {
       hasCoverLetter: true,
     });
     expect(job.nextInterview?.scheduledAt).toEqual(interviewAt);
-    expect(job.activeRun).toEqual({ batchJobId: 'bj-1', status: 'analyzing' });
+    expect(job.activeRun).toEqual({
+      batchJobId: 'bj-1',
+      runId: 'run-1',
+      status: 'analyzing',
+      stage: TailoringStage.REWRITING,
+      step: 3,
+      steps: 5,
+    });
     expect(job.nextStep.kind).toBe('view_progress');
     expect(job.nextStepAt).toEqual(interviewAt);
   });

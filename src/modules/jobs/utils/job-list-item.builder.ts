@@ -7,11 +7,14 @@ import { VERDICT_BY_BAND } from '../../job-relevance/constants/fit-band.constant
 import { toWholeMatchScore } from '../../../shared/utils/whole-match-score.util';
 import { jobStageOf } from '../constants/job-stage.constants';
 import { resolveJobNextStep } from './job-next-step.resolver';
+import { TAILORING_STAGES } from '../../resume-tailoring/constants/tailoring-stage.constants';
+import { tailoringStageStep } from '../../resume-tailoring/utils/tailoring-progress.util';
 import type {
   JobActiveRunRow,
   JobListRow,
 } from '../interfaces/job-list-source-rows.interface';
 import type {
+  JobActiveRun,
   JobFitSummary,
   JobInterviewSummary,
   JobLatestGeneration,
@@ -103,9 +106,18 @@ export function buildJobListItem(
     latestGeneration,
     nextInterview: next,
     lastInterview: last,
-    activeRun: activeRun
-      ? { batchJobId: activeRun.batchJobId, status: activeRun.state }
-      : null,
+    activeRun: activeRun ? toActiveRun(activeRun) : null,
     ...decision,
+  };
+}
+
+function toActiveRun(row: JobActiveRunRow): JobActiveRun {
+  return {
+    batchJobId: row.batchJobId,
+    runId: row.runId,
+    status: row.state,
+    stage: row.stage,
+    step: tailoringStageStep(row.stage),
+    steps: TAILORING_STAGES.length,
   };
 }

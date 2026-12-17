@@ -56,7 +56,9 @@ export const ACTIVE_RUNS_SQL = (scopeSql: string): string => `
   SELECT DISTINCT ON (bj.job_application_id)
          bj.job_application_id AS "jobApplicationId",
          bj.id AS "batchJobId",
-         bj.state
+         bj.batch_id AS "runId",
+         bj.state,
+         bj.stage
     FROM batch_tailoring_jobs bj
     JOIN batch_tailoring_runs br ON br.id = bj.batch_id
     JOIN job_applications ja ON ja.id = bj.job_application_id
