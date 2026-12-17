@@ -18,12 +18,9 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { ResumeTemplateService } from './services/resume-templates.service';
 import { ResumeService } from './services/resume.service';
-import { CoverLetterGenerationService } from './services/cover-letter-generation.service';
-import { CoverLetterPdfService } from './services/cover-letter-pdf.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { GenerateTailoredResumeDto } from './dtos/generate-tailored-resume.dto';
 import { CheckJobRelevanceDto } from './dtos/check-job-relevance.dto';
-import { GenerateCoverLetterDto } from './dtos/generate-cover-letter.dto';
 import {
   BatchGenerateDto,
   BatchGenerateResponse,
@@ -73,8 +70,6 @@ export class ResumeTailoringController {
     private readonly resumeTemplateService: ResumeTemplateService,
     private readonly resumeGenerationOrchestratorService: ResumeGenerationOrchestratorService,
     private readonly resumeService: ResumeService,
-    private readonly coverLetterGenerationService: CoverLetterGenerationService,
-    private readonly coverLetterPdfService: CoverLetterPdfService,
     private readonly rateLimitService: RateLimitService,
     private readonly generationChanges: GenerationChangesService,
   ) {}
@@ -377,122 +372,6 @@ export class ResumeTailoringController {
       (await this.generationChanges.diffFor(generationId, userId)) ??
       (await this.resumeService.getChangesDiff(generationId, userId));
     return { changesDiff: diff };
-  }
-
-  /**
-   * POST /resume-tailoring/cover-letter
-   * Generate a tailored cover letter for a given job and candidate.
-   */
-  @Post('cover-letter')
-  @HttpCode(HttpStatus.OK)
-  @TransformUserContext()
-  @RateLimitFeature(FeatureType.COVER_LETTER)
-  @UseInterceptors(UsageTrackingInterceptor)
-  async generateCoverLetter(
-    @Body() dto: GenerateCoverLetterDto,
-    @Req() req: RequestWithUserContext,
-  ) {
-    const userId = req.userContext?.userId;
-    if (!userId) {
-      throw new BadRequestException(
-        'Authentication required',
-        ERROR_CODES.AUTH_REQUIRED,
-      );
-    }
-
-    if (dto.resumeGenerationId) {
-      return this.coverLetterGenerationService.generateFromResumeGeneration(
-        dto.resumeGenerationId,
-        userId,
-      );
-    }
-
-    if (!dto.jobPosition || !dto.companyName || !dto.jobDescription) {
-      throw new BadRequestException(
-        'Either resumeGenerationId or jobPosition + companyName + jobDescription are required',
-        ERROR_CODES.BAD_REQUEST,
-      );
-    }
-
-    return this.coverLetterGenerationService.generateStandalone(
-      dto.jobPosition,
-      dto.companyName,
-      dto.jobDescription,
-      req.userContext as unknown as ResumeUserContext,
-    );
-  }
-
-  /**
-   * GET /resume-tailoring/cover-letter/:generationId
-   * Fetch a previously persisted cover letter for a resume generation.
-   * Does not consume cover letter quota.
-   */
-  @Get('cover-letter/:generationId')
-  @TransformUserContext()
-  async getCoverLetter(
-    @Param('generationId') generationId: string,
-    @Req() req: RequestWithUserContext,
-  ) {
-    const userId = req.userContext?.userId;
-    if (!userId) {
-      throw new BadRequestException(
-        'Authentication required',
-        ERROR_CODES.AUTH_REQUIRED,
-      );
-    }
-    return this.coverLetterGenerationService.getByResumeGenerationId(
-      generationId,
-      userId,
-    );
-  }
-
-  /**
-   * GET /resume-tailoring/cover-letter/:generationId/download
-   * Stream the persisted cover letter as a PDF. The structured cover-letter
-   * JSON was generated and saved at the time the resume was tailored (or
-   * later, via the POST endpoint above). This endpoint is download-only —
-   * it does not generate content and does not consume cover-letter quota.
-   * Mirrors the resume download endpoint's contract (Content-Type + X-Filename).
-   */
-  @Get('cover-letter/:generationId/download')
-  @TransformUserContext()
-  async downloadCoverLetterPdf(
-    @Param('generationId') generationId: string,
-    @Req() req: RequestWithUserContext,
-    @Res({ passthrough: false }) res: Response,
-  ): Promise<void> {
-    const userId = req.userContext?.userId;
-    if (!userId) {
-      throw new BadRequestException(
-        'Authentication required',
-        ERROR_CODES.AUTH_REQUIRED,
-      );
-    }
-
-    const coverLetter =
-      await this.coverLetterGenerationService.getByResumeGenerationId(
-        generationId,
-        userId,
-      );
-
-    const generationRecord = await this.resumeService.getResumeGenerationDetail(
-      generationId,
-      userId,
-    );
-
-    const { buffer, filename } = await this.coverLetterPdfService.renderPdf({
-      coverLetter,
-      jobPosition: generationRecord?.jobPosition ?? null,
-      companyName: generationRecord?.companyName ?? null,
-    });
-
-    res.set({
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${filename}"`,
-      'Content-Length': buffer.length.toString(),
-      'X-Filename': filename,
-    });
-    res.end(buffer);
   }
 
   /**

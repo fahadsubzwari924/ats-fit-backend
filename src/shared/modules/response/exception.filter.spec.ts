@@ -3,6 +3,7 @@ import { AllExceptionsFilter } from './exception.filter';
 import { ResponseService } from './response.service';
 import {
   BadRequestException,
+  ConflictException,
   InternalServerErrorException,
   TooManyRequestsException,
 } from '../../exceptions/custom-http-exceptions';
@@ -39,6 +40,19 @@ describe('AllExceptionsFilter details', () => {
     expect(status).toBe(HttpStatus.TOO_MANY_REQUESTS);
     expect(body.details).toEqual({ used: 3, limit: 3, remaining: 0 });
     expect(body.code).toBe('ONBOARDING_RESUME_CHANGE_LIMIT_REACHED');
+  });
+
+  it('sends the current version with a cover letter edit conflict (409)', () => {
+    const { status, body } = send(
+      new ConflictException(
+        'stale',
+        ERROR_CODES.COVER_LETTER_VERSION_CONFLICT,
+        undefined,
+        { currentVersion: 4 },
+      ),
+    );
+    expect(status).toBe(HttpStatus.CONFLICT);
+    expect(body.details).toEqual({ currentVersion: 4 });
   });
 
   it('never sends details of other codes (internal config, raw errors)', () => {

@@ -33,6 +33,8 @@ export function jobListRow(overrides: Partial<JobListRow> = {}): JobListRow {
     matchScoreAfter: null,
     hasCoverLetter: null,
     pdfDownloadedAt: null,
+    coverLetterGeneratedAt: null,
+    coverLetterDownloadedAt: null,
     ...overrides,
   };
 }

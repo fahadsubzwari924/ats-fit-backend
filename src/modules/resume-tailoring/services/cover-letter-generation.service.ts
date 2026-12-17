@@ -1,15 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { ClaudeService } from '../../../shared/modules/external/services/claude.service';
 import { PromptService } from '../../../shared/services/prompt.service';
 import { CacheService } from '../../../shared/services/cache.service';
-import { ResumeGeneration } from '../../../database/entities/resume-generations.entity';
-import {
-  BadRequestException,
-  InternalServerErrorException,
-  NotFoundException,
-} from '../../../shared/exceptions/custom-http-exceptions';
+import { InternalServerErrorException } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import {
   TEMP_COVER_LETTER,
@@ -18,9 +11,8 @@ import {
 import { COVER_LETTER_PROMPT_VERSION } from '../../../shared/constants/prompt-versions.constants';
 import { RETURN_COVER_LETTER_TOOL } from '../types/claude-tools';
 import { CoverLetterResult } from '../interfaces/cover-letter.interface';
-import { JobAnalysisService } from './job-analysis.service';
-import { ResumeContentProcessorService } from './resume-content-processor.service';
-import { UserContext } from '../interfaces/user-context.interface';
+import type { CoverLetterWritingInput } from '../cover-letter/interfaces/cover-letter-state.interface';
+import { COVER_LETTER_CACHE_TTL_MS } from '../cover-letter/constants/cover-letter.constants';
 
 @Injectable()
 export class CoverLetterGenerationService {
@@ -30,139 +22,14 @@ export class CoverLetterGenerationService {
     private readonly claudeService: ClaudeService,
     private readonly promptService: PromptService,
     private readonly cacheService: CacheService,
-    private readonly jobAnalysisService: JobAnalysisService,
-    private readonly resumeContentProcessorService: ResumeContentProcessorService,
-    @InjectRepository(ResumeGeneration)
-    private readonly resumeGenerationRepository: Repository<ResumeGeneration>,
   ) {}
 
   /**
-   * Generate a cover letter from a previous resume generation record.
-   * Reuses stored job_analysis and candidate_content to avoid re-processing.
+   * Writes a letter from a generation's stored job analysis and resume
+   * content (one Claude call; the forced tool is sent as structured output by
+   * ClaudeService, KB 1). Saving, state and credits are the caller's job.
    */
-  async generateFromResumeGeneration(
-    resumeGenerationId: string,
-    userId: string,
-  ): Promise<CoverLetterResult> {
-    const record = await this.resumeGenerationRepository.findOne({
-      where: { id: resumeGenerationId, user_id: userId },
-      select: [
-        'id',
-        'job_analysis',
-        'candidate_content',
-        'company_name',
-        'job_position',
-        'cover_letter',
-      ],
-    });
-
-    if (!record) {
-      throw new NotFoundException(
-        'Resume generation record not found',
-        ERROR_CODES.RESUME_NOT_FOUND,
-      );
-    }
-
-    if (record.cover_letter) {
-      return record.cover_letter as CoverLetterResult;
-    }
-
-    if (!record.job_analysis || !record.candidate_content) {
-      throw new BadRequestException(
-        'Cover letter generation is only available for resumes generated after this feature was released. Please generate a new tailored resume first.',
-        ERROR_CODES.BAD_REQUEST,
-      );
-    }
-
-    const result = await this.generateCoverLetter({
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      jobAnalysis: record.job_analysis,
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      candidateContent: record.candidate_content,
-      companyName: record.company_name ?? '',
-      jobPosition: record.job_position ?? '',
-    });
-
-    await this.resumeGenerationRepository.update({ id: resumeGenerationId }, {
-      cover_letter: result,
-    } as unknown as Partial<ResumeGeneration>);
-
-    return result;
-  }
-
-  async getByResumeGenerationId(
-    resumeGenerationId: string,
-    userId: string,
-  ): Promise<CoverLetterResult> {
-    const record = await this.resumeGenerationRepository.findOne({
-      where: { id: resumeGenerationId, user_id: userId },
-      select: ['id', 'cover_letter'],
-    });
-
-    if (!record) {
-      throw new NotFoundException(
-        'Resume generation record not found',
-        ERROR_CODES.RESUME_NOT_FOUND,
-      );
-    }
-
-    if (!record.cover_letter) {
-      throw new NotFoundException(
-        'Cover letter has not been generated for this resume',
-        ERROR_CODES.RESUME_NOT_FOUND,
-      );
-    }
-
-    return record.cover_letter as CoverLetterResult;
-  }
-
-  /**
-   * Generate a cover letter standalone (without a prior resume generation).
-   */
-  async generateStandalone(
-    jobPosition: string,
-    companyName: string,
-    jobDescription: string,
-    userContext: UserContext,
-  ): Promise<CoverLetterResult> {
-    const [jobAnalysis, resumeContent] = await Promise.all([
-      this.jobAnalysisService.analyzeJobDescription(
-        jobDescription,
-        jobPosition,
-        companyName,
-      ),
-      this.resumeContentProcessorService.processResumeContent(
-        userContext,
-        undefined,
-        undefined,
-      ),
-    ]);
-
-    return this.generateCoverLetter({
-      jobAnalysis: jobAnalysis as unknown as Record<string, unknown>,
-      candidateContent: resumeContent.content as unknown as Record<
-        string,
-        unknown
-      >,
-      companyName,
-      jobPosition,
-      verifiedFacts: resumeContent.verifiedFacts as Array<{
-        originalBulletPoint: string;
-        userResponse: string;
-      }>,
-    });
-  }
-
-  private async generateCoverLetter(input: {
-    jobAnalysis: Record<string, unknown>;
-    candidateContent: Record<string, unknown>;
-    companyName: string;
-    jobPosition: string;
-    verifiedFacts?: Array<{
-      originalBulletPoint: string;
-      userResponse: string;
-    }>;
-  }): Promise<CoverLetterResult> {
+  async write(input: CoverLetterWritingInput): Promise<CoverLetterResult> {
     const cacheKey = this.cacheService.generateKey({
       jobPosition: input.jobPosition,
       company: input.companyName,
@@ -172,11 +39,6 @@ export class CoverLetterGenerationService {
       primaryKeywords: (input.jobAnalysis?.keywords as Record<string, unknown>)
         ?.primary,
       promptVersion: PromptService.COVER_LETTER_PROMPT_VERSION,
-      verifiedFactsDigest: JSON.stringify(
-        [...(input.verifiedFacts ?? [])].sort((a, b) =>
-          a.originalBulletPoint.localeCompare(b.originalBulletPoint),
-        ),
-      ),
     });
 
     const cached = this.cacheService.get<CoverLetterResult>(
@@ -194,7 +56,6 @@ export class CoverLetterGenerationService {
         input.candidateContent,
         input.companyName,
         input.jobPosition,
-        input.verifiedFacts,
       );
 
     const response = await this.claudeService.chatCompletion({
@@ -221,7 +82,7 @@ export class CoverLetterGenerationService {
     const result = this.parseCoverLetterResponse(content);
 
     this.cacheService.set(cacheKey, result, {
-      ttl: 6 * 60 * 60 * 1000,
+      ttl: COVER_LETTER_CACHE_TTL_MS,
       namespace: 'cover-letter',
     });
 

@@ -22,7 +22,8 @@ import type {
 
 /**
  * A job's timeline (T5): status history (with effective dates), interviews
- * and their reminders, generations ("Tailored 75 → 94") and PDF downloads,
+ * and their reminders, generations ("Tailored 75 → 94"), PDF downloads,
+ * cover letters written and downloaded,
  * notes and the user's own updates. Owner only; five small queries.
  */
 @Injectable()
@@ -90,6 +91,8 @@ export class JobApplicationTimelineService {
         'matchScoreBefore',
         'matchScoreAfter',
         'pdf_downloaded_at',
+        'cover_letter_generated_at',
+        'cover_letter_downloaded_at',
       ],
     });
     return generations.map((generation) => ({
@@ -98,6 +101,8 @@ export class JobApplicationTimelineService {
       matchScoreBefore: generation.matchScoreBefore ?? null,
       matchScoreAfter: generation.matchScoreAfter ?? null,
       pdfDownloadedAt: generation.pdf_downloaded_at ?? null,
+      coverLetterGeneratedAt: generation.cover_letter_generated_at ?? null,
+      coverLetterDownloadedAt: generation.cover_letter_downloaded_at ?? null,
     }));
   }
 }

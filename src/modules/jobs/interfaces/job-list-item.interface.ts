@@ -27,6 +27,10 @@ export interface JobLatestGeneration {
   hasCoverLetter: boolean;
   /** First download of the tailored PDF ("ready" since then, Q16); null if never. */
   pdfDownloadedAt: Date | null;
+  /** When its cover letter was written ("Written Wed 26 Nov"); null if none or unknown. */
+  coverLetterGeneratedAt: Date | null;
+  /** First download of the cover letter PDF (Q16); null if never. */
+  coverLetterDownloadedAt: Date | null;
 }
 
 export interface JobNextInterview {

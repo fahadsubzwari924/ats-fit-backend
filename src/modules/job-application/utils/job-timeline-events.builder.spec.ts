@@ -56,9 +56,43 @@ describe('timeline event builders', () => {
         matchScoreBefore: null,
         matchScoreAfter: 88.2,
         pdfDownloadedAt: null,
+        coverLetterGeneratedAt: null,
+        coverLetterDownloadedAt: null,
       },
     ]);
     expect(events.map((event) => event.title)).toEqual(['Tailored · match 88']);
+  });
+
+  it('adds the cover letter written and first downloaded (ready, not sent)', () => {
+    const written = new Date('2026-12-02T10:00:00Z');
+    const downloaded = new Date('2026-12-03T10:00:00Z');
+    const events = buildGenerationEvents([
+      {
+        id: 'g',
+        createdAt: new Date('2026-12-01T10:00:00Z'),
+        matchScoreBefore: 70,
+        matchScoreAfter: 90,
+        pdfDownloadedAt: null,
+        coverLetterGeneratedAt: written,
+        coverLetterDownloadedAt: downloaded,
+      },
+    ]);
+    expect(events.slice(1)).toEqual([
+      expect.objectContaining({
+        id: 'cover-letter:g',
+        kind: JobTimelineEventKind.COVER_LETTER_WRITTEN,
+        occurredAt: written,
+        title: 'Cover letter written',
+        refs: expect.objectContaining({ generationId: 'g' }),
+      }),
+      expect.objectContaining({
+        id: 'cover-letter-download:g',
+        kind: JobTimelineEventKind.COVER_LETTER_DOWNLOADED,
+        occurredAt: downloaded,
+        title: 'Cover letter downloaded',
+      }),
+    ]);
+    expect(events.map((event) => event.title).join(' ')).not.toMatch(/sent/i);
   });
 
   it('skips reminders of cancelled interviews', () => {

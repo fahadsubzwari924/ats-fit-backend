@@ -8,6 +8,10 @@ export enum JobTimelineEventKind {
   TAILORED = 'tailored',
   /** First download of a tailored PDF: the resume is ready (Q16). */
   RESUME_DOWNLOADED = 'resume_downloaded',
+  /** The generation's cover letter was written (L1 `generatedAt`). */
+  COVER_LETTER_WRITTEN = 'cover_letter_written',
+  /** First download of the letter PDF: the letter is ready (Q16). */
+  COVER_LETTER_DOWNLOADED = 'cover_letter_downloaded',
   INTERVIEW_REMINDER = 'interview_reminder',
   INTERVIEW = 'interview',
   NOTE_ADDED = 'note_added',

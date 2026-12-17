@@ -81,6 +81,8 @@ export class JobListRepository {
       .addSelect('rg.match_score_after', 'matchScoreAfter')
       .addSelect('(rg.cover_letter IS NOT NULL)', 'hasCoverLetter')
       .addSelect('rg.pdf_downloaded_at', 'pdfDownloadedAt')
+      .addSelect('rg.cover_letter_generated_at', 'coverLetterGeneratedAt')
+      .addSelect('rg.cover_letter_downloaded_at', 'coverLetterDownloadedAt')
       .where('ja.user_id = :userId', { userId });
     if (!scope.includeArchived) query.andWhere('ja.archived_at IS NULL');
     if (scope.jobId) query.andWhere('ja.id = :jobId', { jobId: scope.jobId });

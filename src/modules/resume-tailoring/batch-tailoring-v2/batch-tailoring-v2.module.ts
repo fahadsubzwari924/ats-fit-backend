@@ -17,6 +17,7 @@ import { JobRelevanceModule } from '../../job-relevance/job-relevance.module';
 import { JobApplicationModule } from '../../job-application/job-application.module';
 import { JobsModule } from '../../jobs/jobs.module';
 import { QueueMessage } from '../../../database/entities/queue-message.entity';
+import { ResumeGeneration } from '../../../database/entities/resume-generations.entity';
 import { BatchRunLifecycleService } from './batch-run-lifecycle.service';
 import { RunEventsPublisher } from './run-events.publisher';
 import { RunJobChangeCountsService } from './run-job-change-counts.service';
@@ -32,6 +33,7 @@ import { TailoringRunQuotaService } from './tailoring-run-quota.service';
 import { TailoringRunJobsResolver } from './tailoring-run-jobs.resolver';
 import { TailoringRunSweeperService } from './tailoring-run-sweeper.service';
 import { ResumeReadTrayRepository } from './repositories/resume-read-tray.repository';
+import { CoverLetterTrayRepository } from './repositories/cover-letter-tray.repository';
 
 /**
  * BatchTailoringV2Module — owns all Batch-Tailoring V2 infrastructure.
@@ -60,6 +62,7 @@ import { ResumeReadTrayRepository } from './repositories/resume-read-tray.reposi
       BatchTailoringJob,
       User,
       QueueMessage,
+      ResumeGeneration,
     ]),
     ResumeTailoringModule,
     forwardRef(() => AuthModule),
@@ -88,6 +91,7 @@ import { ResumeReadTrayRepository } from './repositories/resume-read-tray.reposi
     TailoringRunJobsResolver,
     TailoringRunSweeperService,
     ResumeReadTrayRepository,
+    CoverLetterTrayRepository,
   ],
   exports: [BatchTailoringV2EventsGateway, BatchTailoringV2Service],
 })

@@ -21,7 +21,7 @@ export class TailoringRunCreatedDto {
 export class TailoringRunTrayListDto {
   @ApiProperty({
     description:
-      "Newest first. `kind: 'tailoring'` items are run snapshots (jobs with stage, step, steps, startedAt, completedAt, durationMs, jobApplicationId, generationId); `kind: 'resume_read'` items are resume reads (stage, step, steps, status).",
+      "Newest first. `kind: 'tailoring'` items are run snapshots (jobs with stage, step, steps, startedAt, completedAt, durationMs, jobApplicationId, generationId); `kind: 'resume_read'` items are resume reads (stage, step, steps, status); `kind: 'cover_letter'` items are cover letters being written (generationId, jobApplicationId, jobPosition, companyName, startedAt; status always processing).",
     type: 'array',
     items: { type: 'object' },
   })

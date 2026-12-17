@@ -5,6 +5,8 @@ import { BatchTailoringRun } from '../../../database/entities/batch-tailoring-ru
 import { BatchRunSnapshotBuilder } from './batch-run-snapshot.builder';
 import { ResumeReadTrayRepository } from './repositories/resume-read-tray.repository';
 import { toResumeReadTrayItem } from './mappers/resume-read-tray.mapper';
+import { CoverLetterTrayRepository } from './repositories/cover-letter-tray.repository';
+import { toCoverLetterTrayItem } from './mappers/cover-letter-tray.mapper';
 import { TAILORING_RUN_TRAY_MAX_ITEMS } from './constants/tailoring-runs.constants';
 import type {
   TailoringRunTrayItem,
@@ -18,7 +20,7 @@ const ACTIVE_READ_STATUSES = ['queued', 'processing'];
 
 /**
  * The jobs tray (J4): the user's tailoring runs and resume reads from a
- * recent window, newest first, without the ones they dismissed. Only the
+ * recent window, and the cover letters being written, newest first, without the ones they dismissed. Only the
  * caller's own work is ever listed.
  */
 @Injectable()
@@ -28,16 +30,19 @@ export class TailoringRunTrayService {
     private readonly runRepo: Repository<BatchTailoringRun>,
     private readonly snapshotBuilder: BatchRunSnapshotBuilder,
     private readonly resumeReads: ResumeReadTrayRepository,
+    private readonly coverLetters: CoverLetterTrayRepository,
   ) {}
 
   async list(userId: string, options: TrayListOptions): Promise<TrayList> {
-    const [runItems, readMessages] = await Promise.all([
+    const [runItems, readMessages, letters] = await Promise.all([
       this.listRuns(userId, options),
       this.resumeReads.findRecent(userId, options.sinceMs, options.activeOnly),
+      this.coverLetters.findWriting(userId),
     ]);
     const items: TrayItem[] = [
       ...runItems,
       ...readMessages.map(toResumeReadTrayItem),
+      ...letters.map(toCoverLetterTrayItem),
     ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { items, activeCount: items.filter(isActive).length };
   }
@@ -73,6 +78,7 @@ export class TailoringRunTrayService {
 }
 
 function isActive(item: TrayItem): boolean {
+  if (item.kind === 'cover_letter') return true;
   return item.kind === 'tailoring'
     ? ACTIVE_RUN_STATUSES.includes(item.status)
     : ACTIVE_READ_STATUSES.includes(item.status);

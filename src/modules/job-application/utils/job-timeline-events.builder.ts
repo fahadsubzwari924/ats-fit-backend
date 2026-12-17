@@ -33,37 +33,78 @@ function tailoredTitle(generation: IJobTimelineGeneration): string {
   return TIMELINE_TITLES.tailored;
 }
 
-/** "Tailored 75 → 94" per generation, plus its first PDF download (Q16). */
+/** The generation's letter: written, then first downloaded (Q16). */
+function coverLetterEvents(
+  generation: IJobTimelineGeneration,
+  refs: IJobTimelineEvent['refs'],
+): IJobTimelineEvent[] {
+  const events: IJobTimelineEvent[] = [];
+  if (generation.coverLetterGeneratedAt) {
+    events.push({
+      id: `cover-letter:${generation.id}`,
+      kind: JobTimelineEventKind.COVER_LETTER_WRITTEN,
+      occurredAt: generation.coverLetterGeneratedAt,
+      title: TIMELINE_TITLES.coverLetterWritten,
+      refs,
+    });
+  }
+  if (generation.coverLetterDownloadedAt) {
+    events.push({
+      id: `cover-letter-download:${generation.id}`,
+      kind: JobTimelineEventKind.COVER_LETTER_DOWNLOADED,
+      occurredAt: generation.coverLetterDownloadedAt,
+      title: TIMELINE_TITLES.coverLetterDownloaded,
+      refs,
+    });
+  }
+  return events;
+}
+
+/**
+ * "Tailored 75 → 94" per generation, its first PDF download (Q16), and its
+ * cover letter written / downloaded.
+ */
 export function buildGenerationEvents(
   generations: IJobTimelineGeneration[],
 ): IJobTimelineEvent[] {
-  return generations.flatMap((generation) => {
-    const refs = {
-      generationId: generation.id,
-      matchScore: toWholeMatchScore(
-        generation.matchScoreBefore,
-        generation.matchScoreAfter,
-      ),
-    };
-    const tailored: IJobTimelineEvent = {
-      id: `generation:${generation.id}`,
-      kind: JobTimelineEventKind.TAILORED,
-      occurredAt: generation.createdAt,
-      title: tailoredTitle(generation),
+  return generations.flatMap((generation) => [
+    ...resumeEvents(generation),
+    ...coverLetterEvents(generation, generationRefs(generation)),
+  ]);
+}
+
+function generationRefs(
+  generation: IJobTimelineGeneration,
+): IJobTimelineEvent['refs'] {
+  return {
+    generationId: generation.id,
+    matchScore: toWholeMatchScore(
+      generation.matchScoreBefore,
+      generation.matchScoreAfter,
+    ),
+  };
+}
+
+function resumeEvents(generation: IJobTimelineGeneration): IJobTimelineEvent[] {
+  const refs = generationRefs(generation);
+  const tailored: IJobTimelineEvent = {
+    id: `generation:${generation.id}`,
+    kind: JobTimelineEventKind.TAILORED,
+    occurredAt: generation.createdAt,
+    title: tailoredTitle(generation),
+    refs,
+  };
+  if (!generation.pdfDownloadedAt) return [tailored];
+  return [
+    tailored,
+    {
+      id: `download:${generation.id}`,
+      kind: JobTimelineEventKind.RESUME_DOWNLOADED,
+      occurredAt: generation.pdfDownloadedAt,
+      title: TIMELINE_TITLES.resumeDownloaded,
       refs,
-    };
-    if (!generation.pdfDownloadedAt) return [tailored];
-    return [
-      tailored,
-      {
-        id: `download:${generation.id}`,
-        kind: JobTimelineEventKind.RESUME_DOWNLOADED,
-        occurredAt: generation.pdfDownloadedAt,
-        title: TIMELINE_TITLES.resumeDownloaded,
-        refs,
-      },
-    ];
-  });
+    },
+  ];
 }
 
 /** Each interview at its date, and its reminder (skipped if cancelled). */
