@@ -14,6 +14,7 @@ import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { UserMeResponseDto } from './dtos/user-me-response.dto';
 import { BetaEntitlementService } from '../beta-access/services/beta-entitlement.service';
 import { matchesEmailIgnoringCase } from '../../shared/utils/email-normalize.util';
+import { AccountPlanSummaryService } from './services/account-plan-summary.service';
 
 export interface IUserContext {
   userId?: string;
@@ -34,6 +35,7 @@ export class UserService {
     private readonly userSubscriptionRepository: Repository<UserSubscription>,
     private readonly rateLimitService: RateLimitService,
     private readonly betaEntitlementService: BetaEntitlementService,
+    private readonly accountPlanSummaryService: AccountPlanSummaryService,
   ) {}
 
   /**
@@ -158,6 +160,10 @@ export class UserService {
 
     const effectivePlan = this.resolveEffectivePlan(user);
     const featureUsage = await this.getFeatureUsageForUser(user);
+    const accountPlan = await this.accountPlanSummaryService.summarize(
+      user,
+      featureUsage,
+    );
 
     // Only the active resume is user-facing; archived (replaced) resumes
     // are kept for restore-on-failure but must not appear in `uploadedResumes`.
@@ -178,6 +184,7 @@ export class UserService {
       updated_at: user.updated_at,
       featureUsage,
       uploadedResumes: activeResumes,
+      ...accountPlan,
     };
   }
 
