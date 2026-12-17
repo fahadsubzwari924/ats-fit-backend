@@ -21,7 +21,7 @@ export interface ClaudeRequestParams {
     input_schema: Record<string, unknown>;
   }>;
   tool_choice?: { type: 'tool'; name: string };
-  thinking?: { type: 'enabled'; budget_tokens: number };
+  thinking?: { type: 'enabled'; budget_tokens: number } | { type: 'adaptive' };
   /**
    * Opaque attempt counter threaded through by callers so structured prod
    * telemetry can distinguish first-call vs retry-call log lines. Defaults
