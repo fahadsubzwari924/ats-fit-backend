@@ -2,7 +2,7 @@
 export interface ErasedAccountFiles {
   /** `user_resumes."s3Url"`, active and archived (candidates bucket). */
   uploadedResumeUrls: string[];
-  /** `resume_generations.pdf_s3_key` (tailored PDFs bucket). */
+  /** `resume_generations.pdf_s3_key` and `effective_pdf_s3_key` (tailored PDFs bucket). */
   tailoredPdfKeys: string[];
 }
 

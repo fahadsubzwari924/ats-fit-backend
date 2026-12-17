@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -17,6 +18,9 @@ import { RequestWithUserContext } from '../../../../shared/interfaces/request-us
 import { BadRequestException } from '../../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../../shared/constants/error-codes';
 import { RenderGenerationDto } from '../dto/render-generation.dto';
+import { DecideChangeDto } from '../dto/decide-change.dto';
+import { ResetChangesDto } from '../dto/reset-changes.dto';
+import { ChangeDecisionService } from '../services/change-decision.service';
 import { GenerationDetailService } from '../services/generation-detail.service';
 import { GenerationRenderService } from '../services/generation-render.service';
 import type { GenerationDetail } from '../interfaces/generation-detail.interface';
@@ -35,6 +39,7 @@ export class GenerationDetailController {
   constructor(
     private readonly detailService: GenerationDetailService,
     private readonly renderService: GenerationRenderService,
+    private readonly decisionService: ChangeDecisionService,
   ) {}
 
   /** J5: the tailored resume with one list of changes. */
@@ -60,6 +65,39 @@ export class GenerationDetailController {
       generationId,
       this.userIdOf(request),
       dto.templateId,
+    );
+  }
+
+  /** J6: accept, revert or edit one change; rebuilds the PDF (no credit). */
+  @Patch(':id/changes/:changeId')
+  @TransformUserContext()
+  decideChange(
+    @Param('id', GENERATION_ID_PIPE) generationId: string,
+    @Param('changeId') changeId: string,
+    @Body() dto: DecideChangeDto,
+    @Req() request: RequestWithUserContext,
+  ): Promise<GenerationDetail> {
+    return this.decisionService.decide(
+      generationId,
+      this.userIdOf(request),
+      changeId,
+      dto,
+    );
+  }
+
+  /** J6: back to the AI's version (no decisions, the AI's PDF). */
+  @Post(':id/changes/reset')
+  @HttpCode(HttpStatus.OK)
+  @TransformUserContext()
+  resetChanges(
+    @Param('id', GENERATION_ID_PIPE) generationId: string,
+    @Body() dto: ResetChangesDto,
+    @Req() request: RequestWithUserContext,
+  ): Promise<GenerationDetail> {
+    return this.decisionService.reset(
+      generationId,
+      this.userIdOf(request),
+      dto.expectedVersion,
     );
   }
 

@@ -14,9 +14,15 @@ import { GenerationDetailService } from './services/generation-detail.service';
 import { GenerationPdfRendererService } from './services/generation-pdf-renderer.service';
 import { GenerationRenderService } from './services/generation-render.service';
 import { GenerationRenderThrottleService } from './services/generation-render-throttle.service';
+import { ChangeDecisionService } from './services/change-decision.service';
+import { ChangeEditHonestyService } from './services/change-edit-honesty.service';
+import { DecisionPdfService } from './services/decision-pdf.service';
+import { EffectivePdfService } from './services/effective-pdf.service';
+import { GenerationDecisionsRepository } from './repositories/generation-decisions.repository';
 
 /**
- * Generation detail (J5) and template re-render (J9). The change list itself
+ * Generation detail (J5), template re-render (J9) and accept / revert / edit
+ * per change (J6). The change list itself
  * (`GenerationChangesService`) lives in ResumeTailoringModule because the
  * /generate headers and the diff endpoint use it too. Registered in AppModule
  * next to ResumeTailoringModule, so the dependency is one-way.
@@ -48,6 +54,11 @@ import { GenerationRenderThrottleService } from './services/generation-render-th
     GenerationPdfRendererService,
     GenerationRenderService,
     GenerationRenderThrottleService,
+    ChangeDecisionService,
+    ChangeEditHonestyService,
+    DecisionPdfService,
+    EffectivePdfService,
+    GenerationDecisionsRepository,
   ],
 })
 export class GenerationDetailModule {}

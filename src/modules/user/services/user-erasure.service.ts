@@ -119,7 +119,8 @@ export class UserErasureService {
       [userId],
     );
     const pdfs: { key: string }[] = await manager.query(
-      'SELECT pdf_s3_key AS key FROM resume_generations WHERE (user_id = $1::text OR "userId" = $1::uuid) AND pdf_s3_key IS NOT NULL',
+      // The AI's PDF and the user's version of it (J6).
+      'SELECT key FROM resume_generations, unnest(ARRAY[pdf_s3_key, effective_pdf_s3_key]) AS key WHERE (user_id = $1::text OR "userId" = $1::uuid) AND key IS NOT NULL',
       [userId],
     );
     return {

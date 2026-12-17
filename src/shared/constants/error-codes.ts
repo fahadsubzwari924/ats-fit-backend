@@ -113,6 +113,17 @@ export const ERROR_CODES = {
   // loaded it (details carry the current version and letter).
   COVER_LETTER_VERSION_REQUIRED: 'ERR_COVER_LETTER_VERSION_REQUIRED',
   COVER_LETTER_VERSION_CONFLICT: 'ERR_COVER_LETTER_VERSION_CONFLICT',
+  // Accept / revert / edit per change (J6). DECISIONS_VERSION_CONFLICT (409)
+  // → saved since the client loaded it (details: currentVersion);
+  // CHANGE_NOT_FOUND (404) → unknown change id; CHANGE_EDIT_NOT_ALLOWED (400)
+  // → a whole education / certificate entry; CHANGE_EDIT_TEXT_REQUIRED (400)
+  // → `edited` without text; RESUME_RENDER_FAILED (502) → the new PDF could
+  // not be built, nothing was saved.
+  DECISIONS_VERSION_CONFLICT: 'ERR_DECISIONS_VERSION_CONFLICT',
+  CHANGE_NOT_FOUND: 'ERR_CHANGE_NOT_FOUND',
+  CHANGE_EDIT_NOT_ALLOWED: 'ERR_CHANGE_EDIT_NOT_ALLOWED',
+  CHANGE_EDIT_TEXT_REQUIRED: 'ERR_CHANGE_EDIT_TEXT_REQUIRED',
+  RESUME_RENDER_FAILED: 'ERR_RESUME_RENDER_FAILED',
 
   // Tailoring session errors
   TAILORING_SESSION_NOT_FOUND: 'ERR_TAILORING_SESSION_NOT_FOUND',

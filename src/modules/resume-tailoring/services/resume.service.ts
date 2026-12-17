@@ -365,7 +365,13 @@ export class ResumeService {
   ): Promise<{ buffer: Buffer; filename: string }> {
     const record = await this.resumeGenerationRepository.findOne({
       where: { id: generationId, user_id: userId },
-      select: ['id', 'pdf_s3_key', 'company_name', 'job_position'],
+      select: [
+        'id',
+        'pdf_s3_key',
+        'effective_pdf_s3_key',
+        'company_name',
+        'job_position',
+      ],
     });
 
     if (!record) {
@@ -375,7 +381,9 @@ export class ResumeService {
       );
     }
 
-    if (!record.pdf_s3_key) {
+    // The user's version when they accepted / reverted / edited lines (J6).
+    const pdfKey = record.effective_pdf_s3_key ?? record.pdf_s3_key;
+    if (!pdfKey) {
       throw new NotFoundException(
         'PDF is no longer available for download',
         ERROR_CODES.RESUME_NOT_FOUND,
@@ -393,7 +401,7 @@ export class ResumeService {
 
     const buffer = await this.s3Service.getObject({
       bucketName: bucket,
-      key: record.pdf_s3_key,
+      key: pdfKey,
     });
     await this.recordFirstPdfDownload(record.id, userId);
 
