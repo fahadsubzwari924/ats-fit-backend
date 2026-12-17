@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   ApplicationSource,
   ApplicationStatus,
+  JobApplication,
 } from '../../../database/entities/job-application.entity';
 import { JobApplicationService } from '../../job-application/job-application.service';
 import { JobTailoringLinkService } from '../../job-application/services/job-tailoring-link.service';
@@ -9,6 +10,7 @@ import { BadRequestException } from '../../../shared/exceptions/custom-http-exce
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import type { UserContext } from '../../resume-tailoring/interfaces/user-context.interface';
 import { JobFitService } from './job-fit.service';
+import { JobDetailsFillService } from './job-details-fill.service';
 import type { CreateJobInput } from '../interfaces/create-job-input.interface';
 import type { JobWithFit } from '../interfaces/job-fit-outcome.interface';
 
@@ -25,24 +27,25 @@ export class JobPageService {
     private readonly jobApplicationService: JobApplicationService,
     private readonly jobTailoringLink: JobTailoringLinkService,
     private readonly jobFitService: JobFitService,
+    private readonly jobDetailsFill: JobDetailsFillService,
   ) {}
 
-  /** Saves the job first, then checks its fit; the job stays saved either way. */
+  /**
+   * Saves the job first, then checks its fit; the job stays saved either
+   * way. Position / company the user left empty are stored as '' (the
+   * columns are NOT NULL) and filled from the fit check when it read them.
+   */
   async createJob(input: CreateJobInput): Promise<JobWithFit> {
     const job = await this.jobApplicationService.createJobApplication({
       user_id: input.userContext.userId,
-      company_name: input.companyName,
-      job_position: input.jobPosition,
+      company_name: input.companyName ?? '',
+      job_position: input.jobPosition ?? '',
       job_description: input.jobDescription,
       job_url: input.jobUrl,
       application_source: ApplicationSource.JOB_PAGE,
       status: ApplicationStatus.WISHLIST,
     });
-    const fitOutcome = await this.jobFitService.checkAndSaveFit(
-      job,
-      input.userContext,
-    );
-    return { job, ...fitOutcome };
+    return this.checkFitAndFillDetails(job, input.userContext);
   }
 
   /** Re-runs the fit for one of the caller's jobs that has a description. */
@@ -60,10 +63,21 @@ export class JobPageService {
         ERROR_CODES.JOB_DESCRIPTION_REQUIRED,
       );
     }
+    return this.checkFitAndFillDetails(job, userContext);
+  }
+
+  private async checkFitAndFillDetails(
+    job: JobApplication,
+    userContext: UserContext,
+  ): Promise<JobWithFit> {
     const fitOutcome = await this.jobFitService.checkAndSaveFit(
       job,
       userContext,
     );
-    return { job, ...fitOutcome };
+    const detailsStatus = await this.jobDetailsFill.fillEmptyDetails(
+      job,
+      fitOutcome.fit,
+    );
+    return { job, ...fitOutcome, ...detailsStatus };
   }
 }

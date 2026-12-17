@@ -12,9 +12,16 @@ import { Transform } from 'class-transformer';
 const trimString = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
+/** A blank optional field counts as not given. */
+const trimToUndefined = ({ value }: { value: unknown }): unknown => {
+  const trimmed = trimString({ value });
+  return trimmed === '' || trimmed === null ? undefined : trimmed;
+};
+
 /**
  * Body for `POST /jobs`. Length limits match `CheckJobRelevanceDto` so a job
- * that saves can always be fit-checked.
+ * that saves can always be fit-checked. Position and company are optional:
+ * when left empty they are read from the job description by the fit check.
  */
 export class CreateJobDto {
   @ApiProperty({ minLength: 50, maxLength: 15000 })
@@ -25,21 +32,31 @@ export class CreateJobDto {
   @Transform(trimString)
   jobDescription: string;
 
-  @ApiProperty({ minLength: 2, maxLength: 100 })
+  @ApiPropertyOptional({
+    minLength: 2,
+    maxLength: 100,
+    description:
+      'Leave empty to fill it from the job description (fit check). A value given here is never overwritten.',
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MinLength(2)
   @MaxLength(100)
-  @Transform(trimString)
-  jobPosition: string;
+  @Transform(trimToUndefined)
+  jobPosition?: string;
 
-  @ApiProperty({ minLength: 2, maxLength: 100 })
+  @ApiPropertyOptional({
+    minLength: 2,
+    maxLength: 100,
+    description:
+      'Leave empty to fill it from the job description (fit check). A value given here is never overwritten.',
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MinLength(2)
   @MaxLength(100)
-  @Transform(trimString)
-  companyName: string;
+  @Transform(trimToUndefined)
+  companyName?: string;
 
   @ApiPropertyOptional({
     maxLength: 500,
