@@ -33,6 +33,7 @@ import { JwtAuthGuard } from '../../auth/jwt.guard';
 import { RequestWithUserContext } from '../../../shared/interfaces/request-user.interface';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   InternalServerErrorException,
   NotFoundException,
@@ -44,6 +45,9 @@ import { NormalizedWebhookEvent } from '../externals/interfaces/normalized-webho
 import { WebhookHeaders } from '../externals/interfaces/payment-gateway.interface';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
 import { isUUID } from 'class-validator';
+import { resolveCheckoutRefusal } from '../utils/checkout-eligibility.util';
+import { CheckoutRefusalReason } from '../enums/checkout-refusal.enum';
+import { ProStillActiveDetails } from '../interfaces/checkout-refusal.interface';
 
 @ApiTags('Subscriptions')
 @Controller('subscriptions')
@@ -72,6 +76,11 @@ export class SubscriptionController {
     status: 400,
     description:
       'Bad request - Invalid plan, inactive plan, or user already has active subscription',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'PRO_STILL_ACTIVE - Pro is cancelling or retrying a payment and still paid for; details { endsOn }',
   })
   @ApiResponse({ status: 404, description: 'Subscription plan not found' })
   async createCheckoutSession(
@@ -107,7 +116,8 @@ export class SubscriptionController {
       // Re-throw known exceptions to maintain proper error responses
       if (
         error instanceof NotFoundException ||
-        error instanceof BadRequestException
+        error instanceof BadRequestException ||
+        error instanceof ConflictException
       ) {
         throw error;
       }
@@ -157,32 +167,35 @@ export class SubscriptionController {
   }
 
   /**
-   * Validates user eligibility for creating a new subscription
-   * Follows Single Responsibility Principle - only handles user subscription eligibility
-   *
-   * @param userId - The user ID to check for existing active subscriptions
-   * @throws BadRequestException - When user already has an active subscription
+   * Refuses a second subscription while Pro is renewing (400, unchanged) or
+   * still paid for while cancelling / retrying a payment (409, S4).
    */
   private async validateUserSubscriptionEligibility(
     userId: string,
   ): Promise<void> {
-    // Retrieve user's existing subscriptions
     const existingSubscriptions =
       await this.subscriptionService.findByUserId(userId);
+    const refusal = resolveCheckoutRefusal(existingSubscriptions, new Date());
 
-    // Check for active, non-cancelled subscriptions
-    const activeSubscription = existingSubscriptions.find(
-      (subscription) => subscription.is_active && !subscription.is_cancelled,
-    );
-
-    // Validate user doesn't already have active subscription
-    if (activeSubscription) {
+    if (refusal?.reason === CheckoutRefusalReason.ACTIVE_SUBSCRIPTION_EXISTS) {
       this.logger.warn(
-        `User ${userId} attempted to create checkout with existing active subscription: ${activeSubscription.id}`,
+        `User ${userId} attempted checkout with a renewing subscription`,
       );
       throw new BadRequestException(
         MESSAGES.ACTIVE_SUBSCRIPTION_EXISTS,
         ERROR_CODES.ACTIVE_SUBSCRIPTION_EXISTS,
+      );
+    }
+
+    if (refusal?.reason === CheckoutRefusalReason.PRO_STILL_ACTIVE) {
+      this.logger.warn(
+        `User ${userId} attempted checkout while Pro is still paid for`,
+      );
+      throw new ConflictException<ProStillActiveDetails>(
+        MESSAGES.PRO_STILL_ACTIVE,
+        ERROR_CODES.PRO_STILL_ACTIVE,
+        undefined,
+        { endsOn: refusal.endsOn },
       );
     }
 

@@ -9,4 +9,8 @@ export const MESSAGES = {
     'You already have an active subscription. Please cancel your current subscription before subscribing to a new plan.',
   FAILED_TO_CREATE_CHECKOUT_SESSION: 'Failed to create checkout session',
   FAILED_TO_GET_CUSTOMER_PORTAL_URL: 'Failed to get customer portal URL',
+  PRO_STILL_ACTIVE:
+    'Your Pro is still paid for. You can start Pro again once it ends.',
+  NO_PAYMENT_ACCOUNT:
+    'You have no payments yet, so there is nothing to manage.',
 };
