@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { SubscriptionStatus } from '../enums/subscription-status.enum';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
@@ -33,11 +33,21 @@ import { IAwsEmailConfig, IRecipients } from '../../../shared/interfaces';
 import { UserService } from '../../user/user.service';
 import { PaymentService } from '../../../shared/services/payment.service';
 import { MESSAGES } from '../../../shared/constants/messages';
+import { hasPaidAccess } from '../../../shared/utils/subscription-access.util';
+import { SUBSCRIPTION_METADATA_KEYS } from '../constants/subscription-webhook.constants';
+import {
+  canEnterPastDue,
+  isClosedSubscription,
+  isDisputed,
+  isOlderThanLastAppliedEvent,
+  withAppliedEvent,
+} from '../utils/subscription-webhook-guards.util';
 
 /** Fallback subscription length when a normalized event omits `periodEnd`
  * (should not happen on a real creation event, but guards against ever
  * persisting an epoch or `Invalid Date` into `ends_at`). */
 const DEFAULT_SUBSCRIPTION_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+const CENTS_PER_UNIT = 100;
 
 @Injectable()
 export class SubscriptionService {
@@ -318,7 +328,65 @@ export class SubscriptionService {
     return result;
   }
 
+  /**
+   * S2 / Q17: a renewal payment failed and Creem is retrying. The row goes
+   * to `past_due` but Pro stays on (`is_active` true, no downgrade) until
+   * Creem gives up (`subscription.unpaid` / `canceled` / `expired`, all
+   * routed to `handleSubscriptionDeactivated`). `pastDueSince` records when
+   * the run of failures started; the failed amount and date are on the
+   * event's own `payment_history` row. A late failure never reopens an
+   * expired, cancelled, disputed or paused row, and only then is the
+   * payment-failed email sent.
+   */
   async handleFailedPayment(
+    event: NormalizedWebhookEvent,
+    user: User,
+    plan: SubscriptionPlan,
+  ): Promise<void> {
+    const isMarkedPastDue = await this.markPastDue(event);
+    if (isMarkedPastDue) {
+      await this.sendPaymentFailedEmail(event, user, plan);
+    }
+  }
+
+  private async markPastDue(event: NormalizedWebhookEvent): Promise<boolean> {
+    const existing = event.gatewaySubscriptionId
+      ? await this.findByExternalId(event.gatewaySubscriptionId)
+      : null;
+    if (!existing) {
+      this.logger.warn(
+        `Cannot mark past due for event ${event.eventId}: no local subscription for ${event.gatewaySubscriptionId ?? 'missing id'}`,
+      );
+      return false;
+    }
+    if (
+      isOlderThanLastAppliedEvent(existing, event.occurredAt) ||
+      !canEnterPastDue(existing)
+    ) {
+      this.logger.warn(
+        `Ignoring failed payment ${event.eventId} for subscription ${existing.id}: ` +
+          `row is ${existing.status} or a newer event was already applied`,
+      );
+      return false;
+    }
+
+    const pastDueSince =
+      existing.metadata?.[SUBSCRIPTION_METADATA_KEYS.PAST_DUE_SINCE] ??
+      (event.occurredAt ?? new Date()).toISOString();
+    await this.update(existing.id, {
+      status: SubscriptionStatus.PAST_DUE,
+      is_active: true,
+      metadata: withAppliedEvent(existing, event.occurredAt, {
+        [SUBSCRIPTION_METADATA_KEYS.PAST_DUE_SINCE]: pastDueSince,
+      }),
+    });
+    this.logger.log(
+      `Subscription ${existing.id} is past due (event ${event.eventId}); Pro kept during retries`,
+    );
+    return true;
+  }
+
+  private async sendPaymentFailedEmail(
     event: NormalizedWebhookEvent,
     user: User,
     plan: SubscriptionPlan,
@@ -338,8 +406,7 @@ export class SubscriptionService {
         {
           templateKey: EmailTemplates.PAYMENT_FAILED,
           templateData: {
-            // Money comes from the resolved plan, never the webhook payload
-            // (Task 9's rule for payment_history applies here too).
+            // Creem's past_due payload carries no transaction amount.
             amount: plan?.price,
             userName: user.full_name,
             planName: plan?.plan_name,
@@ -364,10 +431,17 @@ export class SubscriptionService {
 
   /**
    * Handles a definitive loss of access: `subscription.cancelled` (immediate
-   * cancel, no scheduled-cancel step occurred) or `subscription.expired`
-   * (the period end of a previously scheduled cancellation). Both revoke
-   * access now — the "still-entitled-but-cancelling" case is
-   * `handleCancellationScheduled` below, which never reaches this method.
+   * cancel, no scheduled-cancel step occurred), `subscription.expired`
+   * (the period end of a previously scheduled cancellation, or a period that
+   * ended unpaid) or `subscription.unpaid` (Creem stopped retrying a failed
+   * payment; S2). All revoke access now — the
+   * "still-entitled-but-cancelling" case is `handleCancellationScheduled`
+   * below, which never reaches this method.
+   *
+   * Ordering: `canceled` is Creem's terminal state and always applies. An
+   * `expired`/`unpaid` event created before the newest applied event (say a
+   * renewal that succeeded later) is stale and ignored, and neither touches
+   * a row that is already closed.
    */
   async handleSubscriptionDeactivated(
     event: NormalizedWebhookEvent,
@@ -392,6 +466,29 @@ export class SubscriptionService {
       const isCancelled =
         event.type === PaymentEventType.SUBSCRIPTION_CANCELLED;
 
+      const existing = await this.findByExternalId(externalSubId);
+      if (!existing) {
+        throw new NotFoundException(
+          `Subscription with external ID ${externalSubId} not found`,
+          ERROR_CODES.SUBSCRIPTION_NOT_FOUND,
+        );
+      }
+      const isStaleOrClosed =
+        isOlderThanLastAppliedEvent(existing, event.occurredAt) ||
+        isClosedSubscription(existing);
+      // Owner decision (Q17 grace): during Creem's retries Pro ends only on
+      // `unpaid` or `canceled`; the daily `expired` check does not end it.
+      const isExpiryDuringRetries =
+        event.type === PaymentEventType.SUBSCRIPTION_EXPIRED &&
+        existing.status === SubscriptionStatus.PAST_DUE;
+      if ((!isCancelled && isStaleOrClosed) || isExpiryDuringRetries) {
+        this.logger.warn(
+          `Ignoring ${event.type} ${event.eventId} for subscription ${existing.id}: ` +
+            `row is ${existing.status} or a newer event was already applied`,
+        );
+        return;
+      }
+
       const updateData: IUpdateSubscriptionData = {
         status:
           this.eventTypeToPersistedStatus(event.type) ??
@@ -403,6 +500,9 @@ export class SubscriptionService {
               cancelled_at: event.cancelledAt ?? new Date(),
             }
           : {}),
+        metadata: withAppliedEvent(existing, event.occurredAt, {
+          [SUBSCRIPTION_METADATA_KEYS.PAST_DUE_SINCE]: undefined,
+        }),
       };
 
       await this.updateByExternalId(externalSubId, updateData);
@@ -417,7 +517,7 @@ export class SubscriptionService {
         event.eventId,
       );
       if (owns) {
-        await this.userService.downgradeToFreemium(user.id);
+        await this.downgradeUnlessOtherPaidAccess(user.id, existing.id);
       }
 
       this.logger.log(
@@ -528,18 +628,14 @@ export class SubscriptionService {
   }
 
   /**
-   * Handles `payment.disputed` (a chargeback) — the money is already gone.
-   *
-   * Deliberately does NOT change subscription status or `is_active`.
-   * Whether a dispute should immediately revoke access is a business-policy
-   * decision the product owner is deciding separately (partial/goodwill
-   * disputes vs. outright fraud are not the same case, same reasoning that
-   * keeps `PAYMENT_REFUNDED` mapped to `null` above).
-   *
-   * TODO: automated access revocation on dispute is pending that product
-   * decision. Until then this only makes the event loud (error log) and
-   * durable (a `disputedAt` marker merged into the row's metadata) so a
-   * human can act on it — it must never be a silent no-op.
+   * Handles `payment.disputed` (a chargeback). Q18: a dispute removes Pro at
+   * once, whatever order events arrive in. The row is closed (`cancelled`,
+   * inactive) and marked `disputedAt`, which also stops any later renewal or
+   * past-due event from reopening it; the dispute itself (amount, date) is
+   * its own `payment_history` row. Pro is only removed from the user who
+   * owns the row, and not while another subscription still pays for it.
+   * The first dispute also cancels the subscription at Creem right away so
+   * it is not charged again (see `cancelAtGatewayAfterDispute`).
    */
   async handlePaymentDisputed(
     event: NormalizedWebhookEvent,
@@ -547,40 +643,109 @@ export class SubscriptionService {
   ): Promise<void> {
     try {
       const externalSubId = event.gatewaySubscriptionId;
-
-      if (!externalSubId) {
-        this.logger.warn(
-          `Cannot process ${event.type}: no gatewaySubscriptionId on normalized event ${event.eventId}`,
+      const existing = externalSubId
+        ? await this.findByExternalId(externalSubId)
+        : null;
+      if (!existing) {
+        this.logger.error(
+          `Payment disputed (event ${event.eventId}) for unknown local subscription ` +
+            `${externalSubId ?? 'missing id'} — nothing to revoke, manual review required`,
         );
         return;
+      }
+
+      const isAlreadyDisputed = isDisputed(existing);
+      const now = new Date();
+      await this.update(existing.id, {
+        status: SubscriptionStatus.CANCELLED,
+        is_active: false,
+        is_cancelled: true,
+        cancelled_at: existing.cancelled_at ?? now,
+        metadata: withAppliedEvent(existing, event.occurredAt, {
+          [SUBSCRIPTION_METADATA_KEYS.DISPUTED_AT]:
+            existing.metadata?.[SUBSCRIPTION_METADATA_KEYS.DISPUTED_AT] ??
+            now.toISOString(),
+          [SUBSCRIPTION_METADATA_KEYS.DISPUTED_EVENT_ID]: event.eventId,
+          disputedTransactionId: event.gatewayTransactionId ?? null,
+          [SUBSCRIPTION_METADATA_KEYS.PAST_DUE_SINCE]: undefined,
+        }),
+      });
+
+      const owns = await this.verifySubscriptionOwnership(
+        externalSubId,
+        user.id,
+        event.eventId,
+      );
+      if (owns) {
+        await this.downgradeUnlessOtherPaidAccess(user.id, existing.id);
       }
 
       this.logger.error(
-        `Payment disputed (chargeback) for subscription ${externalSubId}, user ${user.id}, ` +
-          `transaction ${event.gatewayTransactionId ?? 'unknown'} (event ${event.eventId}). ` +
-          `Access has NOT been changed automatically — pending a product decision on automated ` +
-          `revocation. Manual review required.`,
+        `Payment disputed (chargeback) for subscription ${existing.id}, user ${user.id} ` +
+          `(event ${event.eventId}): Pro removed`,
       );
 
-      const existing = await this.findByExternalId(externalSubId);
-      if (!existing) {
-        this.logger.error(
-          `Payment disputed for unknown local subscription ${externalSubId} (event ${event.eventId}) — no row to annotate`,
-        );
-        return;
+      if (!isAlreadyDisputed) {
+        await this.cancelAtGatewayAfterDispute(externalSubId, event.eventId);
       }
-
-      await this.update(existing.id, {
-        metadata: {
-          ...(existing.metadata ?? {}),
-          disputedAt: new Date().toISOString(),
-          disputedTransactionId: event.gatewayTransactionId ?? null,
-          disputedEventId: event.eventId,
-        },
-      });
     } catch (error) {
       this.logger.error('Failed to handle payment dispute', error);
       throw error;
+    }
+  }
+
+  /**
+   * Removes Pro unless another of the user's subscriptions still gives paid
+   * access (active, past due, or cancelling before its end), so an old
+   * subscription's end event never downgrades someone who bought again.
+   */
+  private async downgradeUnlessOtherPaidAccess(
+    userId: string,
+    endingSubscriptionId: string,
+  ): Promise<void> {
+    const otherSubscriptions = await this.userSubscriptionRepository.find({
+      where: { user_id: userId, id: Not(endingSubscriptionId) },
+    });
+    const now = new Date();
+    const stillPaying = otherSubscriptions.find((subscription) =>
+      hasPaidAccess(subscription, now),
+    );
+    if (stillPaying) {
+      this.logger.log(
+        `User ${userId} keeps Pro: subscription ${stillPaying.id} still gives paid access`,
+      );
+      return;
+    }
+    await this.userService.downgradeToFreemium(userId);
+  }
+
+  /**
+   * Cancels a disputed subscription at Creem immediately so it is not
+   * charged again. A failure is logged loudly and swallowed: Pro is already
+   * removed locally, and the webhook still returns 2xx. Re-throwing would
+   * only replay the (idempotent) dispute handling on Creem's 5 retries over
+   * ~6.5h, and a cancel Creem refuses (e.g. it already cancelled the
+   * subscription over the chargeback) would fail the same way every time.
+   */
+  private async cancelAtGatewayAfterDispute(
+    gatewaySubscriptionId: string,
+    eventId: string,
+  ): Promise<void> {
+    try {
+      await this.paymentService.cancelSubscription({
+        subscriptionId: gatewaySubscriptionId,
+        cancelAtPeriodEnd: false,
+        reason: 'dispute',
+      });
+      this.logger.log(
+        `Disputed subscription ${gatewaySubscriptionId} cancelled at the gateway (event ${eventId})`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not cancel disputed subscription ${gatewaySubscriptionId} at the gateway (event ${eventId}). ` +
+          `Pro is already removed locally. MANUAL ACTION: cancel it in the Creem dashboard so it is not charged again.`,
+        { error: error?.message },
+      );
     }
   }
 
@@ -706,6 +871,9 @@ export class SubscriptionService {
     [PaymentEventType.SUBSCRIPTION_RENEWED]: SubscriptionStatus.ACTIVE,
     [PaymentEventType.SUBSCRIPTION_TRIALING]: SubscriptionStatus.ACTIVE,
     [PaymentEventType.SUBSCRIPTION_PAYMENT_FAILED]: SubscriptionStatus.PAST_DUE,
+    // No `unpaid` value in the Postgres enum; ending for non-payment reads
+    // as expired everywhere (overview, access checks).
+    [PaymentEventType.SUBSCRIPTION_UNPAID]: SubscriptionStatus.EXPIRED,
     [PaymentEventType.SUBSCRIPTION_CANCEL_SCHEDULED]:
       SubscriptionStatus.SCHEDULED_CANCEL,
     [PaymentEventType.SUBSCRIPTION_CANCELLED]: SubscriptionStatus.CANCELLED,
@@ -824,6 +992,21 @@ export class SubscriptionService {
       // creating a duplicate.
       const existing = await this.findByExternalId(subscriptionExternalId);
       if (existing) {
+        if (
+          isClosedSubscription(existing) ||
+          isOlderThanLastAppliedEvent(existing, event.occurredAt)
+        ) {
+          this.logger.warn(
+            `Ignoring ${event.type} ${event.eventId} for subscription ${subscriptionExternalId}: ` +
+              `row is closed (${existing.status}) or a newer event was already applied`,
+          );
+          return {
+            eventType: event.type,
+            subscriptionCreated: false,
+            subscription: this.toSubscriptionSummary(existing),
+          };
+        }
+
         // Creem gives no delivery-ordering guarantee, and the transaction-id
         // dedup gate (payment_history) only stops replays of the SAME
         // transaction — two different, legitimately-signed events can still
@@ -834,8 +1017,11 @@ export class SubscriptionService {
         // current `starts_at` is treated as staleness, independent of
         // event type, so it doesn't need to enumerate transitions.
         if (event.periodStart) {
+          // A past-due row recovers on a payment for the same period too.
           const isStale =
-            event.periodStart.getTime() <= existing.starts_at.getTime();
+            existing.status === SubscriptionStatus.PAST_DUE
+              ? event.periodStart.getTime() < existing.starts_at.getTime()
+              : event.periodStart.getTime() <= existing.starts_at.getTime();
           if (isStale) {
             this.logger.warn(
               `Stale/out-of-order event ${event.eventId} (${event.type}) for subscription ${subscriptionExternalId}: ` +
@@ -887,6 +1073,13 @@ export class SubscriptionService {
           ...(isGenuineActivation
             ? { is_cancelled: false, cancelled_at: null }
             : {}),
+          ...this.chargedAmount(event),
+          // A successful payment clears a past_due run (S2).
+          metadata: withAppliedEvent(existing, event.occurredAt, {
+            ...(isGenuineActivation
+              ? { [SUBSCRIPTION_METADATA_KEYS.PAST_DUE_SINCE]: undefined }
+              : {}),
+          }),
         });
         return {
           eventType: event.type,
@@ -921,6 +1114,17 @@ export class SubscriptionService {
     }
   }
 
+  /** S6: the pre-tax amount the payload says was charged, when it has one. */
+  private chargedAmount(
+    event: NormalizedWebhookEvent,
+  ): Pick<IUpdateSubscriptionData, 'amount' | 'currency'> {
+    if (event.amountCents === undefined || !event.currency) return {};
+    return {
+      amount: event.amountCents / CENTS_PER_UNIT,
+      currency: event.currency,
+    };
+  }
+
   private toSubscriptionSummary(
     subscription: UserSubscription,
   ): ISubscriptionSummary {
@@ -935,10 +1139,8 @@ export class SubscriptionService {
 
   /**
    * Maps a normalized webhook event to subscription-creation data.
-   * Money (`amount`/`currency`) is sourced from the resolved
-   * `subscription_plans` row, never the webhook payload — same rule Task 9
-   * applies to `payment_history` (Creem's webhook objects don't reliably
-   * carry price inline, and the plan is our own authoritative record).
+   * Money (`amount`/`currency`) is the amount the payload says was charged
+   * when it carries one (S6: founding-rate prices), else the plan price.
    */
   private mapEventToCreateData(
     event: NormalizedWebhookEvent,
@@ -971,6 +1173,7 @@ export class SubscriptionService {
       status,
       amount: plan.price,
       currency: plan.currency,
+      ...this.chargedAmount(event),
       starts_at: event.periodStart ?? now,
       ends_at:
         event.periodEnd ??
@@ -979,6 +1182,12 @@ export class SubscriptionService {
         ...event.metadata,
         gatewayEventId: event.eventId,
         rawType: event.rawType,
+        ...(event.occurredAt
+          ? {
+              [SUBSCRIPTION_METADATA_KEYS.LAST_EVENT_AT]:
+                event.occurredAt.toISOString(),
+            }
+          : {}),
       },
     };
   }

@@ -143,8 +143,9 @@ function resolveEndsOn(
 }
 
 /**
- * Only a past-due subscription shows the failed-payment alert. Nothing
- * stores `past_due` until S2, so today this is always null.
+ * Only a past-due subscription shows the failed-payment alert: the latest
+ * failed charge's amount and date, or the subscription's own when no failed
+ * row was recorded.
  */
 function resolvePaymentFailed(
   input: SubscriptionOverviewInput,

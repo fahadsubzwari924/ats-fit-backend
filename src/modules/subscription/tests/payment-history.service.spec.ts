@@ -20,10 +20,11 @@ import { DataSource, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { PaymentHistoryService } from '../services/payment-history.service';
 import { PaymentHistory } from '../../../database/entities/payment-history.entity';
+import { UserSubscription } from '../../../database/entities/user-subscription.entity';
 import { SubscriptionPlan } from '../../../database/entities/subscription-plan.entity';
 import { User } from '../../../database/entities/user.entity';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
-import { PaymentStatus } from '../enums/payment.enum';
+import { Currency, PaymentStatus } from '../enums/payment.enum';
 import { NormalizedWebhookEvent } from '../externals/interfaces/normalized-webhook-event.interface';
 import { SubscriptionStatus } from '../enums/subscription-status.enum';
 
@@ -35,13 +36,10 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
   let testUser: User;
   let testPlan: SubscriptionPlan;
 
-  const createdTransactionIds: string[] = [];
-
   const baseEvent = (
     overrides: Partial<NormalizedWebhookEvent> = {},
   ): NormalizedWebhookEvent => {
     const gatewayTransactionId = `test-txn-${randomUUID()}`;
-    createdTransactionIds.push(gatewayTransactionId);
     return {
       eventId: `evt_${randomUUID()}`,
       type: PaymentEventType.SUBSCRIPTION_ACTIVATED,
@@ -100,15 +98,9 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
   });
 
   afterAll(async () => {
-    // Best-effort cleanup — remove any rows this spec created.
-    if (createdTransactionIds.length > 0) {
-      await paymentHistoryRepo
-        .createQueryBuilder()
-        .delete()
-        .where('payment_gateway_transaction_id IN (:...ids)', {
-          ids: createdTransactionIds,
-        })
-        .execute();
+    // Best-effort cleanup — remove every row this spec's user owns.
+    if (testUser) {
+      await paymentHistoryRepo.delete({ user_id: testUser.id });
     }
     if (testPlan) {
       await dataSource
@@ -127,9 +119,7 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
     const result = await service.claimPaymentEvent(event, testUser, testPlan);
 
     expect(result.outcome).toBe('reserved');
-    expect(result.row.payment_gateway_transaction_id).toBe(
-      event.gatewayTransactionId,
-    );
+    expect(result.row.payment_gateway_transaction_id).toBe(event.eventId);
     expect(result.row.processed_at).toBeNull();
   });
 
@@ -191,13 +181,47 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
     expect(retry.row.id).toBe(first.row.id);
   });
 
-  it('sources amount/currency from the resolved plan row, not the event', async () => {
-    const event = baseEvent({
-      // NormalizedWebhookEvent.amountCents/currency are intentionally never
-      // populated by the parser (Task 6) — but even if a caller somehow set
-      // them, they must be ignored here.
-      amountCents: 999999,
+  it('stores the amount from the payload when the event carries one (S6)', async () => {
+    const event = baseEvent({ amountCents: 960, currency: Currency.EUR });
+
+    const result = await service.claimPaymentEvent(event, testUser, testPlan);
+
+    expect(Number(result.row.amount)).toBe(9.6);
+    expect(result.row.currency).toBe('EUR');
+  });
+
+  it("without a payload amount, a failure records the subscription's last charged amount", async () => {
+    const subscriptions = dataSource.getRepository(UserSubscription);
+    const subscription = await subscriptions.save({
+      payment_gateway_subscription_id: `test-sub-${randomUUID()}`,
+      subscription_plan_id: testPlan.id,
+      user_id: testUser.id,
+      status: SubscriptionStatus.ACTIVE,
+      amount: 9.6,
+      currency: 'USD',
+      ends_at: new Date('2027-01-01T00:00:00.000Z'),
+      is_active: true,
     });
+
+    try {
+      const result = await service.claimPaymentEvent(
+        baseEvent({
+          type: PaymentEventType.SUBSCRIPTION_PAYMENT_FAILED,
+          rawType: 'subscription.past_due',
+          gatewaySubscriptionId: subscription.payment_gateway_subscription_id,
+        }),
+        testUser,
+        testPlan,
+      );
+
+      expect(Number(result.row.amount)).toBe(9.6);
+    } finally {
+      await subscriptions.delete({ id: subscription.id });
+    }
+  });
+
+  it('falls back to the plan price when the payload has no amount', async () => {
+    const event = baseEvent({ amountCents: undefined, currency: undefined });
 
     const result = await service.claimPaymentEvent(event, testUser, testPlan);
 
@@ -253,24 +277,61 @@ describe('PaymentHistoryService (integration, live Postgres)', () => {
     expect(result.row.status).toBe(PaymentStatus.SUCCESS);
   });
 
-  it('sets payment_gateway_transaction_id from event.gatewayTransactionId', async () => {
-    const event = baseEvent();
+  it('dedupes on the event id: events sharing one transaction id are all claimed (S3)', async () => {
+    const sharedTransactionId = `test-txn-${randomUUID()}`;
+    const paid = baseEvent({
+      rawType: 'subscription.paid',
+      gatewayTransactionId: sharedTransactionId,
+    });
+    const refund = baseEvent({
+      type: PaymentEventType.PAYMENT_REFUNDED,
+      rawType: 'refund.created',
+      gatewayTransactionId: sharedTransactionId,
+    });
 
-    const result = await service.claimPaymentEvent(event, testUser, testPlan);
-
-    expect(result.row.payment_gateway_transaction_id).toBe(
-      event.gatewayTransactionId,
+    const paidClaim = await service.claimPaymentEvent(paid, testUser, testPlan);
+    const refundClaim = await service.claimPaymentEvent(
+      refund,
+      testUser,
+      testPlan,
     );
+
+    expect(paidClaim.outcome).toBe('reserved');
+    expect(refundClaim.outcome).toBe('reserved');
+    expect(refundClaim.row.id).not.toBe(paidClaim.row.id);
   });
 
-  it('rejects an event with no gatewayTransactionId', async () => {
-    const event = baseEvent({ gatewayTransactionId: undefined });
-    // Remove it from cleanup tracking — no row will ever be created for it.
-    createdTransactionIds.pop();
-
+  it('rejects an event with no usable event id', async () => {
     await expect(
-      service.claimPaymentEvent(event, testUser, testPlan),
+      service.claimPaymentEvent(
+        baseEvent({ eventId: 'unknown' }),
+        testUser,
+        testPlan,
+      ),
     ).rejects.toThrow();
+  });
+
+  it('stores the raw event name in event_type on insert', async () => {
+    const result = await service.claimPaymentEvent(
+      baseEvent({ rawType: 'subscription.past_due' }),
+      testUser,
+      testPlan,
+    );
+
+    expect(result.row.event_type).toBe('subscription.past_due');
+  });
+
+  it("stores the gateway's event time in event_occurred_at", async () => {
+    const occurredAt = new Date('2026-12-01T10:00:00.123Z');
+    const result = await service.claimPaymentEvent(
+      baseEvent({ occurredAt }),
+      testUser,
+      testPlan,
+    );
+
+    expect(result.row.event_occurred_at?.toISOString()).toBe(
+      occurredAt.toISOString(),
+    );
   });
 
   describe('customer PII redaction in payment_gateway_response', () => {

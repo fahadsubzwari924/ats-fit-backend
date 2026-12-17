@@ -4,6 +4,13 @@ import { PaymentEventType } from '../../enums/payment-event-type.enum';
 import { CreemEventType } from '../enums/creem-events.enum';
 import { CREEM_STATUS_MAP } from '../models/creem-subscription.model';
 import { resolveEntityId } from '../utils/resolve-entity-id.util';
+import { extractCreemChargeAmount } from './creem-charge-amount';
+import {
+  extractCreemMetadata,
+  parseCreemEventTime,
+  readCreemField,
+  readCreemString,
+} from './creem-payload-fields';
 
 /**
  * Creem Webhook Parser
@@ -15,13 +22,14 @@ import { resolveEntityId } from '../utils/resolve-entity-id.util';
  * Task 6 (an earlier draft of that table was wrong/incomplete — this table
  * is the verified one).
  *
- * `NormalizedWebhookEvent` declares `amountCents`/`currency`, but Task 6's
- * field-extraction table gives no source for either — Creem's webhook
- * objects don't reliably carry price/currency inline (see
- * `creem-subscription.model.ts`'s handling of an unexpanded `product`).
- * Rather than invent a source, both are left `undefined` here; flagged in
- * the Task 6 report for whoever needs them next (likely Task 9 by joining
- * against the local `subscription_plans` row).
+ * Creem's raw webhook JSON is snake_case (https://docs.creem.io/code/webhooks);
+ * every field read goes through `creem-payload-fields.ts`, which tries the
+ * snake_case key first and the SDK's camelCase spelling second.
+ *
+ * `amountCents`/`currency` are the pre-tax amount actually charged,
+ * refunded or disputed, read per event by `extractCreemChargeAmount` (S6). Events that
+ * carry no transaction amount leave both `undefined` and the caller falls
+ * back to the plan price.
  *
  * `parseWebhook` must never throw: the controller returns HTTP 200 for
  * events it cannot act on, and a thrown error here would turn that into a
@@ -36,8 +44,8 @@ import { resolveEntityId } from '../utils/resolve-entity-id.util';
 /**
  * `CreemEventType -> PaymentEventType` lookup. Deliberately NOT exported —
  * it has exactly one consumer (this class) and exporting it invites
- * divergent reuse elsewhere. `subscription.unpaid` has no entry in the
- * Task 6 plan table and is intentionally left unmapped (-> UNKNOWN).
+ * divergent reuse elsewhere. `subscription.unpaid` (Creem stopped
+ * collecting a failed payment) maps to `SUBSCRIPTION_UNPAID`, which ends Pro.
  *
  * A `Map`, not a plain object literal: `eventType` is an ordinary
  * attacker-controlled JSON string field, and a plain-object lookup inherits
@@ -66,6 +74,7 @@ const EVENT_TYPE_MAP: ReadonlyMap<CreemEventType, PaymentEventType> = new Map([
     PaymentEventType.SUBSCRIPTION_CANCELLED,
   ],
   [CreemEventType.SUBSCRIPTION_EXPIRED, PaymentEventType.SUBSCRIPTION_EXPIRED],
+  [CreemEventType.SUBSCRIPTION_UNPAID, PaymentEventType.SUBSCRIPTION_UNPAID],
   [CreemEventType.SUBSCRIPTION_PAUSED, PaymentEventType.SUBSCRIPTION_PAUSED],
   [
     CreemEventType.SUBSCRIPTION_TRIALING,
@@ -140,10 +149,13 @@ export class CreemWebhookParser {
         ? CREEM_STATUS_MAP.get(obj.status)
         : undefined;
 
+    const chargeAmount = extractCreemChargeAmount(eventType, obj);
+
     return {
       eventId: id,
       type,
       rawType: eventType,
+      occurredAt: parseCreemEventTime(envelope.created_at),
       gatewaySubscriptionId: this.extractSubscriptionId(eventType, obj),
       gatewayTransactionId: this.extractTransactionId(obj, id),
       gatewayCustomerId: resolveEntityId(obj.customer as EntityRelation),
@@ -154,12 +166,16 @@ export class CreemWebhookParser {
       // correct only in the read path (`buildCancelSubscriptionResponse` in
       // `creem-payment.gateway.ts`), not here.
       status,
-      periodStart: this.parseDate(obj.currentPeriodStartDate),
-      periodEnd: this.parseDate(obj.currentPeriodEndDate),
-      cancelledAt: this.parseDate(obj.canceledAt),
+      amountCents: chargeAmount?.amountCents,
+      currency: chargeAmount?.currency,
+      periodStart: this.parseDate(
+        readCreemField(obj, 'current_period_start_date'),
+      ),
+      periodEnd: this.parseDate(readCreemField(obj, 'current_period_end_date')),
+      cancelledAt: this.parseDate(readCreemField(obj, 'canceled_at')),
       customerEmail: this.extractCustomerEmail(obj),
       isTestMode: obj.mode !== 'prod',
-      metadata: this.extractMetadata(obj),
+      metadata: extractCreemMetadata(obj),
       raw: rawPayload,
     };
   }
@@ -182,19 +198,19 @@ export class CreemWebhookParser {
   }
 
   /**
-   * `object.lastTransactionId ?? object.transaction?.id ?? object.order?.id
-   * ?? envelope.id` — `RefundEntity`/`DisputeEntity` have no
-   * `lastTransactionId` but always carry a required `transaction`.
+   * `object.last_transaction_id ?? object.transaction?.id ?? object.order?.id
+   * ?? envelope.id` — refund/dispute objects have no `last_transaction_id`
+   * but always carry a `transaction`. This is the gateway's own transaction
+   * reference, NOT the webhook dedupe key: several events (paid, canceled,
+   * refund, dispute) share one transaction id. Dedupe uses `eventId`.
    */
   private static extractTransactionId(
     obj: Record<string, unknown>,
     envelopeId: string,
   ): string | undefined {
-    if (
-      typeof obj.lastTransactionId === 'string' &&
-      obj.lastTransactionId.length > 0
-    ) {
-      return obj.lastTransactionId;
+    const lastTransactionId = readCreemString(obj, 'last_transaction_id');
+    if (lastTransactionId) {
+      return lastTransactionId;
     }
 
     const transactionId = resolveEntityId(obj.transaction as EntityRelation);
@@ -220,14 +236,6 @@ export class CreemWebhookParser {
       return typeof email === 'string' ? email : undefined;
     }
     return undefined;
-  }
-
-  private static extractMetadata(
-    obj: Record<string, unknown>,
-  ): Record<string, unknown> {
-    return obj.metadata && typeof obj.metadata === 'object'
-      ? (obj.metadata as Record<string, unknown>)
-      : {};
   }
 
   /**

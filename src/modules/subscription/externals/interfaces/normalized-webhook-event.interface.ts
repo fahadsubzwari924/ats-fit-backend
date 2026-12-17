@@ -15,11 +15,15 @@ export interface NormalizedWebhookEvent {
   eventId: string;
   type: PaymentEventType;
   rawType: string;
+  /** When the gateway created the event (envelope timestamp); used to drop
+   * deliveries older than the last change applied to a subscription. */
+  occurredAt?: Date;
   gatewaySubscriptionId?: string;
   gatewayTransactionId?: string;
   gatewayCustomerId?: string;
   gatewayProductId?: string;
   status?: SubscriptionStatus;
+  /** Amount charged/refunded/disputed per the payload, in minor units. */
   amountCents?: number;
   currency?: Currency;
   periodStart?: Date;

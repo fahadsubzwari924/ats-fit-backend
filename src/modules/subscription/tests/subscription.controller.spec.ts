@@ -458,6 +458,28 @@ describe('SubscriptionController.paymentConfirmation (controller wiring)', () =>
     );
   });
 
+  it('SUBSCRIPTION_UNPAID (Creem gave up) ends Pro via handleSubscriptionDeactivated', async () => {
+    mockPaymentService.parseWebhook.mockReturnValue(
+      baseEvent({
+        type: PaymentEventType.SUBSCRIPTION_UNPAID,
+        rawType: 'subscription.unpaid',
+      }),
+    );
+
+    await controller.paymentConfirmation(
+      headers,
+      { any: 'payload' },
+      buildReq('{"any":"payload"}'),
+    );
+
+    expect(
+      mockSubscriptionService.handleSubscriptionDeactivated,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ type: PaymentEventType.SUBSCRIPTION_UNPAID }),
+      testUser,
+    );
+  });
+
   it('PAYMENT_DISPUTED reaches SubscriptionService.handlePaymentDisputed', async () => {
     mockPaymentService.parseWebhook.mockReturnValue(
       baseEvent({
