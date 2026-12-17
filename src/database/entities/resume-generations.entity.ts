@@ -4,12 +4,19 @@ import {
   PrimaryGeneratedColumn,
   ManyToOne,
   CreateDateColumn,
+  Index,
+  JoinColumn,
 } from 'typeorm';
 import { User } from './user.entity';
 import { ResumeTemplate } from './resume-templates.entity';
+import { JobApplication } from './job-application.entity';
 import type { JobRelevanceResult } from '../../modules/job-relevance/interfaces/job-relevance.interface';
 
 @Entity({ name: 'resume_generations' })
+@Index('IDX_resume_generations_job_application_created', [
+  'job_application_id',
+  'created_at',
+])
 export class ResumeGeneration {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -92,6 +99,10 @@ export class ResumeGeneration {
   @Column({ name: 'pre_generation_relevance', type: 'jsonb', nullable: true })
   preGenerationRelevance: JobRelevanceResult | null;
 
+  /** The job this generation was made for; many generations per job. */
+  @Column({ type: 'uuid', nullable: true })
+  job_application_id: string | null;
+
   @CreateDateColumn()
   created_at: Date;
 
@@ -100,4 +111,11 @@ export class ResumeGeneration {
 
   @ManyToOne(() => ResumeTemplate, { nullable: true })
   template: ResumeTemplate;
+
+  @ManyToOne(() => JobApplication, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'job_application_id',
+    foreignKeyConstraintName: 'FK_resume_generations_job_application_id',
+  })
+  job_application: JobApplication | null;
 }
