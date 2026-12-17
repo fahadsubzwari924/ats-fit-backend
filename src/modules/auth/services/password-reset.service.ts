@@ -14,7 +14,12 @@ import {
   displayNameOrUndefined,
   greetingName,
 } from '../../../shared/utils/greeting-name.util';
-import { PASSWORD_RESET } from '../constants/password-reset.constants';
+import {
+  GOOGLE_SIGN_IN_REMINDER,
+  PASSWORD_RESET,
+} from '../constants/password-reset.constants';
+import { ResetRequestKind } from '../enums/reset-request-kind.enum';
+import { buildGoogleSignInReminderHtml } from '../emails/google-sign-in-reminder-email';
 
 @Injectable()
 export class PasswordResetService {
@@ -48,10 +53,15 @@ export class PasswordResetService {
       select: ['id', 'email', 'full_name', 'registration_type'],
     });
 
-    // Silent exit — never reveal whether an email exists or is Google-only
-    if (!user || user.registration_type !== RegistrationType.GENERAL) {
-      return;
-    }
+    // Silent exit — never reveal whether an email exists
+    if (!user) return;
+
+    // A Google-only account has no password: it gets an email saying to
+    // sign in with Google instead of a link. The HTTP response is the same.
+    const kind =
+      user.registration_type === RegistrationType.GENERAL
+        ? ResetRequestKind.RESET_LINK
+        : ResetRequestKind.GOOGLE_SIGN_IN_NOTICE;
 
     const frontendUrl = this.configService.get<string>(
       'FRONTEND_URL',
@@ -61,9 +71,15 @@ export class PasswordResetService {
     // Limits + token lifecycle in one transaction. Whatever happens, the
     // caller gets the same response, so a limit never reveals an account.
     const plainToken = await this.resetTokenRepository.manager.transaction(
-      (manager) => this.issueTokenWithinLimits(manager, user.id, ipAddress),
+      (manager) =>
+        this.recordRequestWithinLimits(manager, user.id, kind, ipAddress),
     );
     if (!plainToken) return;
+
+    if (kind === ResetRequestKind.GOOGLE_SIGN_IN_NOTICE) {
+      await this.sendGoogleSignInReminder(user, frontendUrl);
+      return;
+    }
 
     const resetLink = `${frontendUrl}/reset-password?token=${plainToken}`;
 
@@ -94,13 +110,17 @@ export class PasswordResetService {
   }
 
   /**
-   * Creates a new reset token unless a limit is hit (then returns null).
-   * Older tokens of the user are marked replaced, not deleted: they keep
-   * counting toward the per-user limit but no longer work.
+   * Saves a token row for the request unless a limit is hit (then returns
+   * null). For a reset link, older tokens of the user are marked replaced,
+   * not deleted: they keep counting toward the per-user limit but no longer
+   * work. A Google sign-in notice gets a row too, so those emails count
+   * toward the same limits, but the row is born replaced and expired and its
+   * plain token is never sent, so it can't reset anything.
    */
-  private async issueTokenWithinLimits(
+  private async recordRequestWithinLimits(
     manager: EntityManager,
     userId: string,
+    kind: ResetRequestKind,
     ipAddress?: string,
   ): Promise<string | null> {
     const now = Date.now();
@@ -136,17 +156,46 @@ export class PasswordResetService {
       }
     }
 
-    await this.replaceOutstandingTokens(manager, userId);
+    const isResetLink = kind === ResetRequestKind.RESET_LINK;
+    if (isResetLink) await this.replaceOutstandingTokens(manager, userId);
 
     const plainToken = crypto.randomBytes(32).toString('hex');
     const tokenRecord = manager.create(PasswordResetToken, {
       user_id: userId,
       token_hash: hashResetToken(plainToken),
-      expires_at: new Date(now + PASSWORD_RESET.TOKEN_EXPIRY_MS),
+      expires_at: new Date(
+        isResetLink ? now + PASSWORD_RESET.TOKEN_EXPIRY_MS : now,
+      ),
+      replaced_at: isResetLink ? null : new Date(now),
       ip_address: ipAddress ?? null,
     });
     await manager.save(PasswordResetToken, tokenRecord);
     return plainToken;
+  }
+
+  /** Best-effort: a failure is logged, the response stays the same. */
+  private async sendGoogleSignInReminder(
+    user: Pick<User, 'id' | 'email' | 'full_name'>,
+    frontendUrl: string,
+  ): Promise<void> {
+    try {
+      await this.brevoService.sendRawEmail({
+        to: [
+          { email: user.email, name: displayNameOrUndefined(user.full_name) },
+        ],
+        subject: GOOGLE_SIGN_IN_REMINDER.SUBJECT,
+        htmlContent: buildGoogleSignInReminderHtml(
+          user.full_name,
+          `${frontendUrl}${GOOGLE_SIGN_IN_REMINDER.SIGN_IN_PATH}`,
+        ),
+      });
+      this.logger.log(`Google sign-in reminder sent for userId=${user.id}`);
+    } catch (err) {
+      this.logger.error(
+        `Failed to send Google sign-in reminder for userId=${user.id}`,
+        (err as Error).message,
+      );
+    }
   }
 
   /** Retires every still-usable link of the user, so only the newest works. */
@@ -235,8 +284,11 @@ export class PasswordResetService {
 
       tokenRecord.used_at = new Date();
       await manager.save(PasswordResetToken, tokenRecord);
+      // Tokens issued before this moment stop working (JwtStrategy), so a
+      // reset signs out every device, including the one it was made on.
       await manager.update(User, tokenRecord.user_id, {
         password: hashedPassword,
+        password_changed_at: tokenRecord.used_at,
       });
 
       confirmedUserId = tokenRecord.user_id;

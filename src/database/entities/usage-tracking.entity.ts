@@ -50,6 +50,13 @@ export class UsageTracking {
   @Column({ type: 'timestamp', nullable: true })
   last_used_at: Date;
 
+  /**
+   * Set when an upgrade to Pro reset the month's credits. The row stays as
+   * history but no longer counts; new uses go to a fresh row. NULL: counts.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  reset_at: Date | null;
+
   @ManyToOne(() => User, { nullable: true })
   user: User;
 }

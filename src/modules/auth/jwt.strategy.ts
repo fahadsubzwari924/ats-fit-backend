@@ -11,6 +11,7 @@ import { JwtPayload } from '../../shared/interfaces/jwt-payload.interface';
 import { UnauthorizedException } from '../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { MESSAGES } from '../../shared/constants/messages';
+import { isIssuedBeforePasswordChange } from '../../shared/utils/password-change-session.util';
 
 /**
  * Reads `?access_token=` on SSE routes only (`SSE_PATHS`).
@@ -48,7 +49,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   /**
    * Called by Passport after the JWT signature is verified.
-   * Confirms the user still exists and is active in the database.
+   * Confirms the user still exists and is active in the database, and that
+   * the token was not issued before the last password change (a reset signs
+   * out every other device).
    * Uses a direct indexed primary-key lookup so deletion/deactivation takes
    * effect on the very next request with no cache lag.
    */
@@ -57,10 +60,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   ): Promise<{ userId: string; email: string }> {
     const user = await this.userRepository.findOne({
       where: { id: payload.sub, is_active: true },
-      select: ['id', 'email', 'is_active'],
+      select: ['id', 'email', 'is_active', 'password_changed_at'],
     });
 
-    if (!user) {
+    if (
+      !user ||
+      isIssuedBeforePasswordChange(payload.iat, user.password_changed_at)
+    ) {
       throw new UnauthorizedException(
         MESSAGES.SESSION_NO_LONGER_VALID,
         ERROR_CODES.UNAUTHORIZED,

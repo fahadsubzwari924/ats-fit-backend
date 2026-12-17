@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import {
   UsageTracking,
   FeatureType,
@@ -185,7 +185,13 @@ export class RateLimitService {
         await manager.query(USAGE_LOCK_SQL, [lockKey]);
         const repository = manager.getRepository(UsageTracking);
         const existing = await repository.findOne({
-          where: { user_id: userId, feature_type: featureType, month, year },
+          where: {
+            user_id: userId,
+            feature_type: featureType,
+            month,
+            year,
+            reset_at: IsNull(),
+          },
         });
         if (!existing || existing.usage_count <= 0) return 0;
         existing.usage_count -= 1;
@@ -278,6 +284,7 @@ export class RateLimitService {
         feature_type: In(featureTypes),
         month,
         year,
+        reset_at: IsNull(),
       },
     });
 
@@ -315,10 +322,12 @@ export class RateLimitService {
     month: number,
     year: number,
   ): Record<string, unknown> {
+    // Rows closed by an upgrade (`reset_at`) are history and never count.
     const query: Record<string, unknown> = {
       feature_type: featureType,
       month,
       year,
+      reset_at: IsNull(),
     };
 
     if (userContext.userId) {
@@ -504,13 +513,31 @@ export class RateLimitService {
   }
 
   /**
-   * Reset all usage-tracking records for a user in the current calendar month.
-   * Called when a user upgrades to a new plan so they begin the new cycle with
-   * zero usage rather than carrying over usage from their previous plan.
+   * Starts the user's credits for this UTC month over, when they upgrade to
+   * Pro. This month's rows are marked `reset_at` instead of deleted, so the
+   * history stays; counts only read rows without it, and the next use
+   * starts a fresh row. Takes the same per-feature locks as `recordUsage`,
+   * so a use finishing at that moment lands on one side of the reset.
    */
   async resetUsageForUser(userId: string): Promise<void> {
     const { month, year } = creditsMonthOf();
-    await this.usageTrackingRepository.delete({ user_id: userId, month, year });
+    const resetAt = new Date();
+    const closedRows = await this.usageTrackingRepository.manager.transaction(
+      async (manager) => {
+        for (const featureType of Object.values(FeatureType)) {
+          await manager.query(USAGE_LOCK_SQL, [
+            `${userId}:${featureType}:${month}:${year}`,
+          ]);
+        }
+        const update = await manager
+          .getRepository(UsageTracking)
+          .update(
+            { user_id: userId, month, year, reset_at: IsNull() },
+            { reset_at: resetAt },
+          );
+        return update.affected ?? 0;
+      },
+    );
 
     // Evict any in-memory cache entries for this user so stale counts are not served.
     for (const key of this.cache.keys()) {
@@ -519,7 +546,9 @@ export class RateLimitService {
       }
     }
 
-    this.logger.log(`Usage reset for user ${userId} on plan upgrade`);
+    this.logger.log(
+      `Usage reset for user ${userId} on plan upgrade (${closedRows} rows kept as history)`,
+    );
   }
 
   /**

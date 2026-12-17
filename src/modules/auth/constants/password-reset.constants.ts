@@ -17,3 +17,10 @@ export const PASSWORD_RESET = {
 /** Scheduler name of the daily job that deletes old reset tokens. */
 export const PASSWORD_RESET_TOKEN_PURGE_JOB_NAME =
   'purge-old-password-reset-tokens';
+
+/** The email a Google-only account gets when it asks for a reset link. */
+export const GOOGLE_SIGN_IN_REMINDER = {
+  SUBJECT: 'Sign in to Tairly with Google',
+  HEADING: 'Sign in with Google',
+  SIGN_IN_PATH: '/signin',
+} as const;
