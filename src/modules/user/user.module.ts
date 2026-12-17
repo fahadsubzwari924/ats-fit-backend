@@ -31,6 +31,8 @@ import { AccountPlanSummaryService } from './services/account-plan-summary.servi
 import { ArchivePurgeService } from '../../shared/services/archive-purge.service';
 import { OnboardingController } from './controllers/onboarding.controller';
 import { OnboardingProgressService } from './services/onboarding-progress.service';
+import { AccountProfileController } from './controllers/account-profile.controller';
+import { AccountProfileService } from './services/account-profile.service';
 
 @Module({
   imports: [
@@ -55,6 +57,7 @@ import { OnboardingProgressService } from './services/onboarding-progress.servic
     PastResumesController,
     ActiveResumeController,
     OnboardingController,
+    AccountProfileController,
   ],
   providers: [
     UserService,
@@ -71,6 +74,7 @@ import { OnboardingProgressService } from './services/onboarding-progress.servic
     ResumeDownloadService,
     ResumeFileRepository,
     OnboardingProgressService,
+    AccountProfileService,
   ],
   exports: [UserService],
 })

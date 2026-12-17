@@ -39,5 +39,8 @@ describe('SignUpDto – full_name is optional (O1)', () => {
     expect((await validateSignUp({ ...base, full_name: 42 })).fields).toEqual([
       'full_name',
     ]);
+    expect(
+      (await validateSignUp({ ...base, full_name: 'x'.repeat(101) })).fields,
+    ).toEqual(['full_name']);
   });
 });
