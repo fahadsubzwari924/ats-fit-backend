@@ -12,3 +12,10 @@ export enum ResumePaperReadingState {
   QUEUED = 'queued',
   FAILED = 'failed',
 }
+
+/** Label of a profile link on the resume contact line. */
+export enum ResumeContactLinkLabel {
+  LINKEDIN = 'LinkedIn',
+  PORTFOLIO = 'Portfolio',
+  GITHUB = 'GitHub',
+}

@@ -8,6 +8,7 @@ import type {
   ResumeReadingStage,
 } from '../../resume-tailoring/enums/resume-reading.enum';
 import type {
+  ResumeContactLinkLabel,
   ResumeEnrichmentStatus,
   ResumePaperReadingState,
 } from '../enums/resume-paper.enum';
@@ -47,11 +48,19 @@ export interface ResumePaperExperience {
   bullets: ResumePaperBullet[];
 }
 
+export interface ResumePaperContactLink {
+  label: ResumeContactLinkLabel;
+  url: string;
+}
+
 export interface ResumePaperContact {
   name: string | null;
   title: string | null;
   email: string | null;
+  phone: string | null;
   location: string | null;
+  /** Only links the resume has, in LinkedIn, portfolio, GitHub order. */
+  links: ResumePaperContactLink[];
 }
 
 export interface ResumePaperQuestionCounts {

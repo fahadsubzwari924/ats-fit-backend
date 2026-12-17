@@ -19,6 +19,7 @@ import {
   ResumePaperStage,
 } from '../interfaces/resume-paper.interface';
 import { toPaperExperience } from './resume-paper-experience.mapper';
+import { toPaperContact } from './resume-paper-contact.mapper';
 
 const textOrNull = (value: string | null | undefined): string | null =>
   value?.trim() ? value.trim() : null;
@@ -98,12 +99,7 @@ export function toResumePaper(
 ): ResumePaper {
   return {
     ...reading,
-    contact: {
-      name: textOrNull(content.contactInfo?.name),
-      title: textOrNull(content.title),
-      email: textOrNull(content.contactInfo?.email),
-      location: textOrNull(content.contactInfo?.location),
-    },
+    contact: toPaperContact(content.contactInfo, content.title),
     summary: textOrNull(content.summary),
     experience: toPaperExperience(
       content.experience ?? [],

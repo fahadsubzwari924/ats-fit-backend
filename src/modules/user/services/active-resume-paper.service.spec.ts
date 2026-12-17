@@ -236,7 +236,9 @@ describe('ActiveResumePaperService (O4)', () => {
       name: 'Ada',
       title: 'Engineer',
       email: 'ada@example.com',
+      phone: '1',
       location: 'London',
+      links: [],
     });
     expect(paper.skills.flat).toEqual(['TypeScript', 'NestJS']);
   });
