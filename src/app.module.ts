@@ -14,6 +14,7 @@ import { AtsMatchModule } from './modules/ats-match/ats-match.module';
 import { UserModule } from './modules/user/user.module';
 import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
 import { JobApplicationModule } from './modules/job-application/job-application.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { QueueModule } from './modules/queue/queue.module';
 
 import { RateLimitGuard } from './modules/rate-limit/rate-limit.guard';
@@ -66,6 +67,7 @@ import { JobRelevanceModule } from './modules/job-relevance/job-relevance.module
     UserModule,
     RateLimitModule,
     JobApplicationModule,
+    JobsModule,
     QueueModule,
     HealthModule,
     SubscriptionModule,
