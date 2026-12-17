@@ -66,6 +66,8 @@ function toLatestGeneration(row: JobListRow): JobLatestGeneration | null {
     matchScore: toMatchScore(row.matchScoreBefore, row.matchScoreAfter),
     hasCoverLetter: row.hasCoverLetter === true,
     pdfDownloadedAt: row.pdfDownloadedAt ?? null,
+    coverLetterGeneratedAt: row.coverLetterGeneratedAt ?? null,
+    coverLetterDownloadedAt: row.coverLetterDownloadedAt ?? null,
   };
 }
 

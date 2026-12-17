@@ -38,7 +38,27 @@ export interface ResumeReadTrayItem {
   failureReason: ResumeReadingFailureReason | null;
 }
 
-export type TrayItem = TailoringRunTrayItem | ResumeReadTrayItem;
+/**
+ * A cover letter being written (L2). Only shown while writing: once ready
+ * or failed it leaves the tray, and the letter tab shows it.
+ */
+export interface CoverLetterTrayItem {
+  kind: 'cover_letter';
+  /** The generation id (the letter's GET / POST id). */
+  id: string;
+  generationId: string;
+  jobApplicationId: string | null;
+  jobPosition: string | null;
+  companyName: string | null;
+  status: 'processing';
+  createdAt: string;
+  startedAt: string;
+}
+
+export type TrayItem =
+  | TailoringRunTrayItem
+  | ResumeReadTrayItem
+  | CoverLetterTrayItem;
 
 export interface TrayList {
   /** Newest first. */

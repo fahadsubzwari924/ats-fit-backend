@@ -39,6 +39,8 @@ export interface JobListRow {
   matchScoreAfter: number | null;
   hasCoverLetter: boolean | null;
   pdfDownloadedAt: Date | null;
+  coverLetterGeneratedAt: Date | null;
+  coverLetterDownloadedAt: Date | null;
 }
 
 /** One interview of a job: the next upcoming one or the last past one. */

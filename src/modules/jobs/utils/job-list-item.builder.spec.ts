@@ -95,6 +95,8 @@ describe('buildJobListItem', () => {
       },
       hasCoverLetter: true,
       pdfDownloadedAt: null,
+      coverLetterGeneratedAt: null,
+      coverLetterDownloadedAt: null,
     });
     expect(job.nextInterview?.scheduledAt).toEqual(interviewAt);
     expect(job.activeRun).toEqual({
