@@ -38,8 +38,8 @@ export class CoverLetterChecksService {
   }
 
   /**
-   * The resume the user kept (their J6 decisions applied), to write a letter
-   * from; null when the decisions leave the AI's tailoring as it is.
+   * The tailored resume (with the user's J6 decisions applied) a letter is
+   * written from; null only when the generation has no tailored content.
    */
   async usersResumeContent(
     generationId: string,
@@ -48,7 +48,7 @@ export class CoverLetterChecksService {
     const source = await this.sources.loadOwned(generationId, userId);
     if (!source.generation.tailored_content) return null;
     const { effective } = this.changes.resolve(source);
-    return effective.isChangedByYou ? effective.content : null;
+    return effective.content;
   }
 
   evidenceOf(source: GenerationSource, now: Date): LetterCheckEvidence {

@@ -71,8 +71,8 @@ export class CoverLetterViewService {
   }
 
   /**
-   * The input a letter is written from: the resume the user kept when they
-   * changed lines (J6), else the stored resume content as before.
+   * The input a letter is written from: the tailored resume with the user's
+   * J6 decisions applied; the pre-tailoring content only when there is none.
    */
   async withUsersResume(
     input: CoverLetterWritingInput,
