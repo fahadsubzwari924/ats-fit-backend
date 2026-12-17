@@ -48,6 +48,10 @@ export interface MandatoryTechAnalysis {
 export interface FitGap {
   name: string;
   mustHave: boolean;
+  /**
+   * Always false for now: the fit check only reports must-haves it did not
+   * find in the profile. Kept so the client can show partial matches later.
+   */
   inProfile: boolean;
 }
 
