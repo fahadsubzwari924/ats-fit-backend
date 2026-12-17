@@ -137,9 +137,12 @@ export class TailoringRunsService {
     userContext: AuthUserContext,
   ): Promise<BatchJobRetryResponseDto> {
     const userId = userContext.userId ?? '';
-    await this.findOwnRun(runId, userId);
+    const run = await this.findOwnRun(runId, userId);
     const job = await this.findRunJob(runId, jobId);
     await this.quota.assertCanTailor(userContext, 1);
+    // Finishing a job in a refunded run takes its batch run again.
+    if (run.batch_credit === 'refunded')
+      await this.quota.assertBatchRunLeft(userContext);
     const retried = await this.batchService.retryFailedJob(
       runId,
       jobId,

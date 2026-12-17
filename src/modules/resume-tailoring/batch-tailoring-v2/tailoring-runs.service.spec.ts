@@ -115,6 +115,7 @@ function setup(usage = { resumes: 0, batchRunsAllowed: true }) {
   };
   const lifecycle = { finishRunIfDone: jest.fn() };
   const events = { publishRunEvent: jest.fn() };
+  const credit = { charge: jest.fn() };
   const snapshotBuilder = {
     build: jest.fn().mockResolvedValue([{ runId: 'run-1', jobs: [] }]),
   };
@@ -126,7 +127,7 @@ function setup(usage = { resumes: 0, batchRunsAllowed: true }) {
     lifecycle as never,
     events as never,
     snapshotBuilder as never,
-    new TailoringRunQuotaService(rateLimitService as never),
+    new TailoringRunQuotaService(rateLimitService as never, credit as never),
     new TailoringRunJobsResolver(
       jobTailoringLink as never,
       jobPageService as never,
@@ -142,6 +143,7 @@ function setup(usage = { resumes: 0, batchRunsAllowed: true }) {
     runRepo,
     lifecycle,
     events,
+    credit,
   };
 }
 
@@ -165,8 +167,14 @@ describe('TailoringRunsService (J4)', () => {
   });
 
   it('Free with 1 pasted job: saves it as a job first, queues it, no batch run used', async () => {
-    const { service, jobPageService, batchService, rateLimitService, events } =
-      setup();
+    const {
+      service,
+      jobPageService,
+      batchService,
+      rateLimitService,
+      events,
+      credit,
+    } = setup();
     const outcome = await service.createRun({
       userContext: freeUser,
       jobs: [pastedJob(1)],
@@ -190,6 +198,7 @@ describe('TailoringRunsService (J4)', () => {
       jobs: [{ id: 'rj-0', jobApplicationId: 'job-app-1' }],
     });
     expect(rateLimitService.recordUsage).not.toHaveBeenCalled();
+    expect(credit.charge).not.toHaveBeenCalled();
     expect(events.publishRunEvent).toHaveBeenCalledWith(
       'user-a',
       TAILORING_RUN_SSE_EVENTS.RUN_CREATED,
@@ -218,17 +227,14 @@ describe('TailoringRunsService (J4)', () => {
   });
 
   it('Pro with 3 jobs uses one batch run', async () => {
-    const { service, rateLimitService } = setup();
+    const { service, credit } = setup();
     await service.createRun({
       userContext: proUser,
       jobs: [pastedJob(1), { jobApplicationId: 'mine-1' }, pastedJob(3)],
       templateId: 't',
       acknowledgeLowFit: false,
     });
-    expect(rateLimitService.recordUsage).toHaveBeenCalledWith(
-      proUser,
-      FeatureType.RESUME_BATCH_GENERATION,
-    );
+    expect(credit.charge).toHaveBeenCalledWith(proUser, 'run-1');
   });
 
   it('refuses a run that would go over the tailored-resume limit', async () => {
@@ -305,6 +311,22 @@ describe('TailoringRunsService (J4)', () => {
       TAILORING_RUN_SSE_EVENTS.JOB_QUEUED,
       expect.anything(),
     );
+  });
+
+  it('retrying in a refunded run needs a batch run left (it will take it again)', async () => {
+    const { service, runRepo, batchService } = setup({
+      resumes: 0,
+      batchRunsAllowed: false,
+    });
+    runRepo.findOne.mockResolvedValue({
+      id: 'run-1',
+      user_id: 'user-a',
+      batch_credit: 'refunded',
+    } as never);
+    await expect(
+      service.retryJob('run-1', 'rj-0', proUser),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(batchService.retryFailedJob).not.toHaveBeenCalled();
   });
 
   it('cancels a queued job: one fewer job in the run, then finishes the run if done', async () => {

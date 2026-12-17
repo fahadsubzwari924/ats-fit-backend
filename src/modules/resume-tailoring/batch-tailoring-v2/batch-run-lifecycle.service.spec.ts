@@ -17,6 +17,8 @@ const envelope: BatchJobError = {
   occurredAt: '',
 };
 
+const noCredit = { refund: jest.fn() };
+
 describe('BatchRunLifecycleService.recordJobFailure', () => {
   it('a job that already ended (swept twice, or completed) is not counted again', async () => {
     const runRepo = { query: jest.fn() };
@@ -25,6 +27,7 @@ describe('BatchRunLifecycleService.recordJobFailure', () => {
       { update: jest.fn().mockResolvedValue({ affected: 0 }) } as never,
       runRepo as never,
       events as never,
+      noCredit as never,
     );
     await lifecycle.recordJobFailure(ref, envelope, null);
     expect(runRepo.query).not.toHaveBeenCalled();
@@ -54,6 +57,7 @@ describe('BatchRunLifecycleService.recordJobFailure', () => {
       { update: jest.fn().mockResolvedValue({ affected: 1 }) } as never,
       runRepo as never,
       events as never,
+      noCredit as never,
     );
     await lifecycle.recordJobFailure(
       ref,
@@ -80,6 +84,7 @@ describe('BatchRunLifecycleService.finishRunIfDone', () => {
       {} as never,
       { query: jest.fn().mockResolvedValue([[], 0]) } as never,
       events as never,
+      noCredit as never,
     );
     await lifecycle.finishRunIfDone('run-1');
     expect(events.emitBatchEvent).not.toHaveBeenCalled();
@@ -101,6 +106,7 @@ describe('BatchRunLifecycleService.finishRunIfDone', () => {
       {} as never,
       { query: jest.fn().mockResolvedValue([[finished], 1]) } as never,
       events as never,
+      noCredit as never,
     );
     await lifecycle.finishRunIfDone('run-1');
     expect(events.publishRunEvent).toHaveBeenCalledWith(
@@ -113,4 +119,38 @@ describe('BatchRunLifecycleService.finishRunIfDone', () => {
       }),
     );
   });
+
+  it.each([
+    ['all failed', { completed_jobs: 0, failed_jobs: 2, status: 'failed' }, 1],
+    [
+      'all cancelled',
+      { completed_jobs: 0, failed_jobs: 0, status: 'cancelled' },
+      1,
+    ],
+    [
+      'one finished',
+      { completed_jobs: 1, failed_jobs: 1, status: 'partial' },
+      0,
+    ],
+  ])(
+    '%s → batch-run refund called %i time(s)',
+    async (_label, counts, refunds) => {
+      const credit = { refund: jest.fn() };
+      const finished = {
+        total_jobs: 2,
+        user_id: 'user-a',
+        completed_at: new Date(),
+        duration_ms: 1,
+        ...counts,
+      };
+      const lifecycle = new BatchRunLifecycleService(
+        {} as never,
+        { query: jest.fn().mockResolvedValue([[finished], 1]) } as never,
+        { emitBatchEvent: jest.fn(), publishRunEvent: jest.fn() } as never,
+        credit as never,
+      );
+      await lifecycle.finishRunIfDone('run-1');
+      expect(credit.refund).toHaveBeenCalledTimes(refunds);
+    },
+  );
 });

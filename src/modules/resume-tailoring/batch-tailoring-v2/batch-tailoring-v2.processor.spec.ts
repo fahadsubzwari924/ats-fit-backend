@@ -99,10 +99,12 @@ function setup(
     batchEvents as never,
     runEvents as never,
   );
+  const credit = { refund: jest.fn(), chargeAgainIfRefunded: jest.fn() };
   const lifecycle = new BatchRunLifecycleService(
     jobRepo as never,
     runRepo as never,
     publisher,
+    credit as never,
   );
   const processor = new BatchTailoringV2Processor(
     jobRepo as never,
@@ -114,6 +116,7 @@ function setup(
     rateLimitService as never,
     new BatchJobErrorClassifierService(),
     { countsFor: jest.fn().mockResolvedValue(changeCounts) } as never,
+    credit as never,
   );
   const run = () =>
     processor.handle({ data: payload } as Job<BatchJobPayloadV2>);
@@ -126,6 +129,7 @@ function setup(
       ([event]) => (event as { eventName: string }).eventName,
     );
   return {
+    credit,
     jobRepo,
     runRepo,
     runEvents,
@@ -175,6 +179,13 @@ describe('BatchTailoringV2Processor low-fit job', () => {
         TAILORING_RUN_SSE_EVENTS.RUN_COMPLETED,
       ]),
     );
+  });
+
+  it('gives the batch run back when the run ends with nothing finished', async () => {
+    const { credit, run } = setup(lowFit);
+    await run();
+    expect(credit.refund).toHaveBeenCalledWith(BATCH_ID);
+    expect(credit.chargeAgainIfRefunded).not.toHaveBeenCalled();
   });
 
   it('does not use a resume credit', async () => {
@@ -252,6 +263,16 @@ describe('BatchTailoringV2Processor stages and outcome (J4)', () => {
         (event) => event.eventName === TAILORING_RUN_SSE_EVENTS.JOB_COMPLETED,
       );
     expect(completed?.data.result).toMatchObject(changeCounts);
+  });
+
+  it('a finished job takes back a refunded batch run (no-op otherwise) and is not refunded', async () => {
+    const { credit, run } = setup(generateWithStages);
+    await run();
+    expect(credit.chargeAgainIfRefunded).toHaveBeenCalledWith(
+      payload.userContext,
+      BATCH_ID,
+    );
+    expect(credit.refund).not.toHaveBeenCalled();
   });
 
   it('sends job_completed before run_completed', async () => {

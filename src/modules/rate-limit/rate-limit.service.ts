@@ -161,6 +161,32 @@ export class RateLimitService {
   }
 
   /**
+   * Gives back one use of a feature this month (never below zero), under
+   * the same lock as `recordUsage`. Used when a charged action produced
+   * nothing, e.g. a batch run whose jobs all failed.
+   */
+  async releaseUsage(userId: string, featureType: FeatureType): Promise<void> {
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    const lockKey = `${userId}:${featureType}:${month}:${year}`;
+    const usage = await this.usageTrackingRepository.manager.transaction(
+      async (manager) => {
+        await manager.query(USAGE_LOCK_SQL, [lockKey]);
+        const repository = manager.getRepository(UsageTracking);
+        const existing = await repository.findOne({
+          where: { user_id: userId, feature_type: featureType, month, year },
+        });
+        if (!existing || existing.usage_count <= 0) return 0;
+        existing.usage_count -= 1;
+        await repository.save(existing);
+        return existing.usage_count;
+      },
+    );
+    this.cache.set(lockKey, { usage, lastUpdated: Date.now() });
+  }
+
+  /**
    * Get current usage for a user and feature
    */
   private async getCurrentUsage(

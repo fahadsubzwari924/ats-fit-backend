@@ -17,6 +17,9 @@ const OPEN_JOBS_INDEX = 'IDX_batch_tailoring_jobs_open_stage_started';
  *  - `batch_tailoring_runs.dismissed_at`: hidden from the jobs tray.
  *  - `batch_tailoring_runs.acknowledged_low_fit`: the user accepted the
  *    low-fit warning for this run, so a manual retry doesn't stop on it.
+ *  - `batch_tailoring_runs.batch_credit`: `none` | `charged` | `refunded`,
+ *    so the Pro batch-run credit is given back once when a run ends with no
+ *    finished job, and taken again once if a retry then finishes one.
  *  - A partial index over unfinished jobs keeps the sweep cheap.
  */
 export class AddTailoringRunStages1816500000000 implements MigrationInterface {
@@ -32,7 +35,8 @@ export class AddTailoringRunStages1816500000000 implements MigrationInterface {
     await queryRunner.query(`
       ALTER TABLE "batch_tailoring_runs"
         ADD COLUMN IF NOT EXISTS "dismissed_at" timestamptz NULL,
-        ADD COLUMN IF NOT EXISTS "acknowledged_low_fit" boolean NOT NULL DEFAULT false
+        ADD COLUMN IF NOT EXISTS "acknowledged_low_fit" boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "batch_credit" varchar(10) NOT NULL DEFAULT 'none'
     `);
     await queryRunner.query(`
       CREATE INDEX IF NOT EXISTS "${OPEN_JOBS_INDEX}"
@@ -45,6 +49,7 @@ export class AddTailoringRunStages1816500000000 implements MigrationInterface {
     await queryRunner.query(`DROP INDEX IF EXISTS "${OPEN_JOBS_INDEX}"`);
     await queryRunner.query(`
       ALTER TABLE "batch_tailoring_runs"
+        DROP COLUMN IF EXISTS "batch_credit",
         DROP COLUMN IF EXISTS "acknowledged_low_fit",
         DROP COLUMN IF EXISTS "dismissed_at"
     `);

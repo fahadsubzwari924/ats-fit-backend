@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { FeatureType } from '../../../database/entities/usage-tracking.entity';
 import { ForbiddenException } from '../../../shared/exceptions/custom-http-exceptions';
@@ -6,6 +6,7 @@ import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import type { UserContext as AuthUserContext } from '../../auth/types/user-context.type';
 import type { RateLimitResult } from '../../rate-limit/rate-limit.service';
 import { TAILORING_RUN_FREE_MAX_JOBS } from './constants/tailoring-runs.constants';
+import { BatchRunCreditService } from './batch-run-credit.service';
 
 /**
  * Who may start (or retry) tailoring, checked before anything is saved or
@@ -18,9 +19,10 @@ import { TAILORING_RUN_FREE_MAX_JOBS } from './constants/tailoring-runs.constant
  */
 @Injectable()
 export class TailoringRunQuotaService {
-  private readonly logger = new Logger(TailoringRunQuotaService.name);
-
-  constructor(private readonly rateLimitService: RateLimitService) {}
+  constructor(
+    private readonly rateLimitService: RateLimitService,
+    private readonly credit: BatchRunCreditService,
+  ) {}
 
   async assertCanTailor(
     userContext: AuthUserContext,
@@ -45,18 +47,21 @@ export class TailoringRunQuotaService {
       );
     }
 
-    if (this.isBatchRun(jobCount)) {
-      const batchRuns = await this.rateLimitService.checkRateLimit(
-        userContext,
+    if (this.isBatchRun(jobCount)) await this.assertBatchRunLeft(userContext);
+  }
+
+  /** 403 when this month's Pro batch runs are used up. */
+  async assertBatchRunLeft(userContext: AuthUserContext): Promise<void> {
+    const batchRuns = await this.rateLimitService.checkRateLimit(
+      userContext,
+      FeatureType.RESUME_BATCH_GENERATION,
+    );
+    if (!batchRuns.allowed) {
+      throw this.limitReached(
+        `You have used all ${batchRuns.limit} batch runs this month.`,
         FeatureType.RESUME_BATCH_GENERATION,
+        batchRuns,
       );
-      if (!batchRuns.allowed) {
-        throw this.limitReached(
-          `You have used all ${batchRuns.limit} batch runs this month.`,
-          FeatureType.RESUME_BATCH_GENERATION,
-          batchRuns,
-        );
-      }
     }
   }
 
@@ -70,17 +75,7 @@ export class TailoringRunQuotaService {
     runId: string,
   ): Promise<void> {
     if (!this.isBatchRun(jobCount)) return;
-    try {
-      await this.rateLimitService.recordUsage(
-        userContext,
-        FeatureType.RESUME_BATCH_GENERATION,
-      );
-    } catch (recordError) {
-      this.logger.error(
-        `Failed to record RESUME_BATCH_GENERATION usage for run ${runId}`,
-        recordError instanceof Error ? recordError.stack : recordError,
-      );
-    }
+    await this.credit.charge(userContext, runId);
   }
 
   private isBatchRun(jobCount: number): boolean {

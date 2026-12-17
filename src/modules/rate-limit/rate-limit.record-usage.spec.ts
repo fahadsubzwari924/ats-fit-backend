@@ -61,3 +61,13 @@ describe('RateLimitService.recordUsage', () => {
     expect(lockQueries[0][1]).toContain('user-a:resume_generation');
   });
 });
+
+describe('RateLimitService.releaseUsage', () => {
+  it('gives back one use, never going below zero', async () => {
+    const { service, rows } = setup();
+    await service.recordUsage(user, FeatureType.RESUME_BATCH_GENERATION);
+    await service.releaseUsage('user-a', FeatureType.RESUME_BATCH_GENERATION);
+    await service.releaseUsage('user-a', FeatureType.RESUME_BATCH_GENERATION);
+    expect(rows[0].usage_count).toBe(0);
+  });
+});

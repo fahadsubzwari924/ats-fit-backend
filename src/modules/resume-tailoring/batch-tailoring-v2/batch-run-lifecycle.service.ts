@@ -4,6 +4,7 @@ import { In, Not, Repository } from 'typeorm';
 import { BatchTailoringJob } from '../../../database/entities/batch-tailoring-job.entity';
 import { BatchTailoringRun } from '../../../database/entities/batch-tailoring-run.entity';
 import { RunEventsPublisher } from './run-events.publisher';
+import { BatchRunCreditService } from './batch-run-credit.service';
 import { BATCH_V2_SSE_EVENT_NAMES } from './constants/batch-tailoring-v2.constants';
 import { TAILORING_RUN_SSE_EVENTS } from './constants/tailoring-runs.constants';
 import {
@@ -33,6 +34,7 @@ export class BatchRunLifecycleService {
     @InjectRepository(BatchTailoringRun)
     private readonly runRepo: Repository<BatchTailoringRun>,
     private readonly events: RunEventsPublisher,
+    private readonly credit: BatchRunCreditService,
   ) {}
 
   /** Atomic `col = col + n`, so concurrent workers never race. */
@@ -128,6 +130,8 @@ export class BatchRunLifecycleService {
       await this.runRepo.query(FINISH_RUN_SQL, [runId]),
     )[0];
     if (!row) return;
+    // Nothing finished (all failed or cancelled): the batch run comes back.
+    if (row.completed_jobs === 0) await this.credit.refund(runId);
     const totalDurationMs =
       row.duration_ms == null ? null : Math.round(Number(row.duration_ms));
     const summary = {

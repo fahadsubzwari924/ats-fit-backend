@@ -12,7 +12,6 @@ import {
   Res,
   Sse,
   UseGuards,
-  Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
 import {
@@ -24,6 +23,7 @@ import {
 import { Observable, Subject, concat, interval, merge, of } from 'rxjs';
 import { finalize, map, takeUntil, takeWhile } from 'rxjs/operators';
 import { JwtAuthGuard } from '../../auth/jwt.guard';
+import { BatchRunCreditService } from './batch-run-credit.service';
 import { PremiumUserGuard } from '../../auth/guards/premium-user.guard';
 import { RateLimitFeature } from '../../rate-limit/rate-limit.guard';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
@@ -53,12 +53,11 @@ import type { UserContext } from '../interfaces/user-context.interface';
 @UseGuards(JwtAuthGuard)
 @Controller('resume-tailoring/batch/v2')
 export class BatchTailoringV2Controller {
-  private readonly logger = new Logger(BatchTailoringV2Controller.name);
-
   constructor(
     private readonly batchService: BatchTailoringV2Service,
     private readonly events: BatchTailoringV2EventsGateway,
     private readonly rateLimitService: RateLimitService,
+    private readonly batchRunCredit: BatchRunCreditService,
   ) {}
 
   @Post('generate')
@@ -123,18 +122,9 @@ export class BatchTailoringV2Controller {
     // One batch credit per enqueued batch (not on the low-fit warning
     // above). Per-resume RESUME_GENERATION credits are recorded by the
     // processor for each resume actually produced. A recording failure is
-    // logged, not surfaced: the batch is already queued.
-    try {
-      await this.rateLimitService.recordUsage(
-        req.userContext,
-        FeatureType.RESUME_BATCH_GENERATION,
-      );
-    } catch (recordError) {
-      this.logger.error(
-        `Failed to record RESUME_BATCH_GENERATION usage for batch ${result.batchId}`,
-        recordError instanceof Error ? recordError.stack : recordError,
-      );
-    }
+    // logged, not surfaced: the batch is already queued. It comes back if
+    // the batch ends with no finished job (BatchRunCreditService).
+    await this.batchRunCredit.charge(req.userContext, result.batchId);
 
     res.status(HttpStatus.ACCEPTED).json({
       batchId: result.batchId,

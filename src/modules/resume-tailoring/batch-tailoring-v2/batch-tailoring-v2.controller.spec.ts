@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { INTERCEPTORS_METADATA } from '@nestjs/common/constants';
 import type { Response } from 'express';
 import { BatchTailoringV2Controller } from './batch-tailoring-v2.controller';
+import { BatchRunCreditService } from './batch-run-credit.service';
 import { UsageTrackingInterceptor } from '../../rate-limit/usage-tracking.interceptor';
 import { FeatureType } from '../../../database/entities/usage-tracking.entity';
 import type { EnqueueBatchV2Dto } from './dto/enqueue-batch-v2.dto';
@@ -57,6 +58,10 @@ describe('POST /resume-tailoring/batch/v2/generate usage', () => {
       batchService as never,
       {} as never,
       rateLimitService as never,
+      new BatchRunCreditService(
+        { update: jest.fn().mockResolvedValue(undefined) } as never,
+        rateLimitService as never,
+      ),
     );
   });
 
@@ -117,6 +122,7 @@ describe('GET /resume-tailoring/batch/v2/:batchId/events', () => {
           .mockResolvedValue({ batchId: 'b1', status: 'processing' }),
       } as never,
       gateway,
+      {} as never,
       {} as never,
     );
     const stream = await controller.stream('b1', {

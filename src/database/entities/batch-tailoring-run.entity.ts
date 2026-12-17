@@ -8,6 +8,12 @@ import {
 } from 'typeorm';
 import { BatchTailoringJob } from './batch-tailoring-job.entity';
 
+/**
+ * The run's Pro batch-run credit: `none` (never charged, e.g. a 1-job run),
+ * `charged`, or `refunded` (the run ended with no finished job).
+ */
+export type BatchRunCredit = 'none' | 'charged' | 'refunded';
+
 export type BatchRunStatus =
   | 'queued'
   | 'processing'
@@ -60,6 +66,9 @@ export class BatchTailoringRun {
   /** The user accepted the low-fit warning; retries don't stop on it. */
   @Column({ type: 'boolean', default: false })
   acknowledged_low_fit: boolean;
+
+  @Column({ type: 'varchar', length: 10, default: 'none' })
+  batch_credit: BatchRunCredit;
 
   @OneToMany(() => BatchTailoringJob, (j) => j.batch, { cascade: true })
   jobs: BatchTailoringJob[];

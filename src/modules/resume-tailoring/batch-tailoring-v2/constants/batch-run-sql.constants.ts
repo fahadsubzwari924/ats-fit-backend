@@ -35,3 +35,13 @@ export const FINISH_RUN_SQL = `
   RETURNING total_jobs, completed_jobs, failed_jobs, status, user_id,
             completed_at,
             EXTRACT(EPOCH FROM (completed_at - created_at)) * 1000 AS duration_ms`;
+
+/**
+ * $1 run id. Moves the run's batch-run credit from one state to another;
+ * only the caller that makes the move gets a row back (idempotent).
+ * $2 from, $3 to.
+ */
+export const MOVE_BATCH_CREDIT_SQL = `
+  UPDATE batch_tailoring_runs SET batch_credit = $3
+  WHERE id = $1 AND batch_credit = $2
+  RETURNING user_id`;

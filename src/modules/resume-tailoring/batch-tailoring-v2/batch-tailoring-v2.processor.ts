@@ -25,6 +25,7 @@ import type { BatchJobPayloadV2 } from './interfaces/batch-job-payload.interface
 import type { RunJobRef } from './interfaces/tailoring-run-event.interface';
 import type { GeneratedResumePdf } from '../interfaces/resume-generation.interface';
 import { RunJobChangeCountsService } from './run-job-change-counts.service';
+import { BatchRunCreditService } from './batch-run-credit.service';
 
 /**
  * Batch Tailoring V2 Processor — the worker behind batch v2 and tailoring
@@ -54,6 +55,7 @@ export class BatchTailoringV2Processor {
     private readonly rateLimitService: RateLimitService,
     private readonly errorClassifier: BatchJobErrorClassifierService,
     private readonly changeCounts: RunJobChangeCountsService,
+    private readonly credit: BatchRunCreditService,
   ) {}
 
   @Process({
@@ -225,6 +227,10 @@ export class BatchTailoringV2Processor {
     // run_completed never goes out before a job's own completion event.
     await this.lifecycle.bumpRunCounters(data.batchId, { completed: 1 });
     await this.recordResumeCredit(data);
+    await this.credit.chargeAgainIfRefunded(
+      data.userContext as unknown as AuthUserContext,
+      data.batchId,
+    );
     this.logger.log(
       `Batch v2 job ${data.batchJobId} (index ${data.jobIndex}) completed successfully`,
     );
