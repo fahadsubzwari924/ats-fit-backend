@@ -10,12 +10,14 @@ import { Response, Request } from 'express';
 import { ERROR_CODES, ErrorCode } from '../../../shared/constants/error-codes';
 import { ErrorDetailDto } from './response.dto';
 import { ResponseService } from './response.service';
+import { ERROR_CODES_WITH_CLIENT_DETAILS } from '../../constants/client-error-details.constants';
 
 // Interface for CustomHttpException response
 interface CustomExceptionResponse {
   message: string;
   errorCode: ErrorCode;
   errors?: ErrorDetailDto[] | ValidationError[];
+  details?: unknown;
 }
 
 @Catch()
@@ -33,6 +35,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let message = 'Internal server error';
     let code: ErrorCode = ERROR_CODES.INTERNAL_SERVER;
     let errors: ErrorDetailDto[] | null = null;
+    let details: Record<string, unknown> | null = null;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -43,6 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = exceptionResponse.message;
         code = exceptionResponse.errorCode;
         errors = this.formatErrors(exceptionResponse.errors) || null;
+        details = this.clientDetails(code, exceptionResponse.details);
       } else if (
         typeof exceptionResponse === 'object' &&
         exceptionResponse !== null
@@ -82,8 +86,27 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = exception.message;
     }
 
-    const errorResponse = this.responseService.error(message, code, errors);
+    const errorResponse = this.responseService.error(
+      message,
+      code,
+      errors,
+      details,
+    );
     response.status(status).json(errorResponse);
+  }
+
+  /** Details reach the client only for allow-listed codes (no internals). */
+  private clientDetails(
+    code: string,
+    details: unknown,
+  ): Record<string, unknown> | null {
+    const isPlainObject =
+      typeof details === 'object' &&
+      details !== null &&
+      !Array.isArray(details);
+    return isPlainObject && ERROR_CODES_WITH_CLIENT_DETAILS.has(code)
+      ? (details as Record<string, unknown>)
+      : null;
   }
 
   private isCustomExceptionResponse(
