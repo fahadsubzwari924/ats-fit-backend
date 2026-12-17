@@ -48,3 +48,17 @@ export const readyState = (
     version: 1,
     ...overrides,
   });
+
+export const userContext = {
+  userId: USER_ID,
+  userType: 'registered',
+  plan: 'freemium',
+  ipAddress: '127.0.0.1',
+  userAgent: 'jest',
+};
+export const writingInput = {
+  jobAnalysis: { title: 'Engineer' },
+  candidateContent: { contactInfo: { name: 'Sam' } },
+  companyName: 'Acme',
+  jobPosition: 'Engineer',
+};

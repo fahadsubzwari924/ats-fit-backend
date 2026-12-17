@@ -7,24 +7,12 @@ import {
   USER_ID,
   letterState,
   readyState,
+  userContext,
+  writingInput,
   writtenLetter,
 } from '../__fixtures__/cover-letter-state.fixture';
 import type { CoverLetterState } from '../interfaces/cover-letter-state.interface';
 import { ForbiddenException } from '../../../../shared/exceptions/custom-http-exceptions';
-
-const userContext = {
-  userId: USER_ID,
-  userType: 'registered',
-  plan: 'freemium',
-  ipAddress: '127.0.0.1',
-  userAgent: 'jest',
-};
-const writingInput = {
-  jobAnalysis: { title: 'Engineer' },
-  candidateContent: { contactInfo: { name: 'Sam' } },
-  companyName: 'Acme',
-  jobPosition: 'Engineer',
-};
 
 /**
  * An in-memory row with the repository's conditional UPDATEs, so the
