@@ -4,6 +4,12 @@ import { InternalServerErrorException } from '../../../exceptions/custom-http-ex
 import { ClaudeRequestParams, ClaudeResponse } from '../interfaces';
 import { AIErrorUtil } from '../../../utils/ai-error.util';
 import { LlmTelemetryService } from '../../../services/llm-telemetry.service';
+import {
+  ClaudeThinkingRequest,
+  resolveTemperature,
+  resolveThinking,
+  toStructuredOutputSchema,
+} from '../utils/claude-request-compat.util';
 
 @Injectable()
 export class ClaudeService {
@@ -192,7 +198,7 @@ export class ClaudeService {
       model: string;
       messages: ClaudeRequestParams['messages'];
       max_tokens: number;
-      temperature: number;
+      temperature?: number;
       system?:
         | string
         | Array<{
@@ -206,16 +212,20 @@ export class ClaudeService {
         input_schema: Record<string, unknown>;
       }>;
       tool_choice?: { type: 'tool'; name: string };
-      thinking?: { type: 'enabled'; budget_tokens: number };
+      thinking?: ClaudeThinkingRequest;
+      output_config?: {
+        format: { type: 'json_schema'; schema: Record<string, unknown> };
+      };
       betas?: string[];
     }
 
-    // Optimize request body for better performance
+    const model = params.model || this.defaultModel;
+    const temperature = resolveTemperature(model, params.temperature || 0.1);
     const requestBody: AnthropicRequestBody = {
-      model: params.model || this.defaultModel,
+      model,
       messages: params.messages,
       max_tokens: params.max_tokens || 4000,
-      temperature: params.temperature || 0.1,
+      ...(temperature !== undefined && { temperature }),
     };
 
     if (params.system) {
@@ -226,11 +236,24 @@ export class ClaudeService {
         'You are a helpful AI assistant. Provide concise, accurate responses in the requested format.';
     }
 
-    if (params.tools) requestBody.tools = params.tools;
-    if (params.tool_choice) requestBody.tool_choice = params.tool_choice;
-    if (params.thinking) {
-      requestBody.thinking = params.thinking;
+    // A forced tool is sent as structured output built from that tool's
+    // schema: newer models reject forced tool use, and the reply is the same
+    // JSON object either way.
+    const forcedTool = params.tool_choice
+      ? params.tools?.find((t) => t.name === params.tool_choice?.name)
+      : undefined;
+    if (forcedTool) {
+      requestBody.output_config = {
+        format: {
+          type: 'json_schema',
+          schema: toStructuredOutputSchema(forcedTool.input_schema),
+        },
+      };
+    } else if (params.tools) {
+      requestBody.tools = params.tools;
     }
+    const thinking = resolveThinking(model, params.thinking);
+    if (thinking) requestBody.thinking = thinking;
 
     const startTime = Date.now();
     this.logger.debug(`Claude API request started at ${startTime}`);
@@ -248,9 +271,10 @@ export class ClaudeService {
           'Content-Type': 'application/json',
           'x-api-key': this.apiKey,
           'anthropic-version': '2023-06-01',
-          'anthropic-beta': params.thinking
-            ? 'prompt-caching-2024-07-31,interleaved-thinking-2025-05-14'
-            : 'prompt-caching-2024-07-31',
+          'anthropic-beta':
+            thinking?.type === 'enabled'
+              ? 'prompt-caching-2024-07-31,interleaved-thinking-2025-05-14'
+              : 'prompt-caching-2024-07-31',
           'User-Agent': 'ATS-Fit-Backend/1.0',
         },
         body: JSON.stringify(requestBody),
@@ -291,8 +315,10 @@ export class ClaudeService {
       const toolBlock = rawData.content?.find((c) => c.type === 'tool_use');
       if (toolBlock?.input !== undefined && toolBlock.input !== null) {
         content = JSON.stringify(toolBlock.input);
-      } else if (rawData.content?.[0]?.type === 'text') {
-        content = rawData.content[0].text ?? '';
+      } else {
+        // With thinking on, the first block can be a thinking block.
+        const textBlock = rawData.content?.find((c) => c.type === 'text');
+        content = textBlock?.text ?? '';
       }
 
       let usage: ClaudeResponse['usage'];
