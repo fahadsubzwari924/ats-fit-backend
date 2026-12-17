@@ -29,6 +29,10 @@ export class PasswordResetToken {
   @Column({ type: 'timestamptz', nullable: true })
   used_at: Date | null;
 
+  /** Set when a newer reset link was sent; the token then no longer works. */
+  @Column({ type: 'timestamptz', nullable: true })
+  replaced_at: Date | null;
+
   @Column({ nullable: true, length: 45 })
   ip_address: string | null;
 

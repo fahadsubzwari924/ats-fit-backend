@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { User, RegistrationType } from '../../../database/entities/user.entity';
@@ -14,10 +14,7 @@ import {
   displayNameOrUndefined,
   greetingName,
 } from '../../../shared/utils/greeting-name.util';
-
-const TOKEN_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const RATE_LIMIT_MAX_REQUESTS = 3;
+import { PASSWORD_RESET } from '../constants/password-reset.constants';
 
 @Injectable()
 export class PasswordResetService {
@@ -61,47 +58,12 @@ export class PasswordResetService {
       'http://localhost:4200',
     );
 
-    // Rate limit + token lifecycle wrapped in a serializable transaction to prevent races
-    let plainToken!: string;
-    let shouldSend = false;
-
-    await this.resetTokenRepository.manager.transaction(async (manager) => {
-      const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MS);
-      // COUNT(*) + FOR UPDATE is invalid in PostgreSQL; select IDs with the lock instead
-      const recentTokens = await manager
-        .createQueryBuilder(PasswordResetToken, 'token')
-        .select('token.id')
-        .where('token.user_id = :userId', { userId: user.id })
-        .andWhere('token.created_at > :since', { since: windowStart })
-        .setLock('pessimistic_write')
-        .getMany();
-      const recentCount = recentTokens.length;
-
-      if (recentCount >= RATE_LIMIT_MAX_REQUESTS) {
-        this.logger.warn(`Password reset rate limit hit for userId=${user.id}`);
-        return;
-      }
-
-      await manager.delete(PasswordResetToken, { user_id: user.id });
-
-      plainToken = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto
-        .createHash('sha256')
-        .update(plainToken)
-        .digest('hex');
-      const expiresAt = new Date(Date.now() + TOKEN_EXPIRY_MS);
-
-      const tokenRecord = manager.create(PasswordResetToken, {
-        user_id: user.id,
-        token_hash: tokenHash,
-        expires_at: expiresAt,
-        ip_address: ipAddress ?? null,
-      });
-      await manager.save(PasswordResetToken, tokenRecord);
-      shouldSend = true;
-    });
-
-    if (!shouldSend) return;
+    // Limits + token lifecycle in one transaction. Whatever happens, the
+    // caller gets the same response, so a limit never reveals an account.
+    const plainToken = await this.resetTokenRepository.manager.transaction(
+      (manager) => this.issueTokenWithinLimits(manager, user.id, ipAddress),
+    );
+    if (!plainToken) return;
 
     const resetLink = `${frontendUrl}/reset-password?token=${plainToken}`;
 
@@ -123,17 +85,94 @@ export class PasswordResetService {
         `Failed to send password reset email for userId=${user.id}`,
         (err as Error).message,
       );
-      await this.resetTokenRepository.delete({ user_id: user.id });
+      // Only the link that was never sent goes; the older ones stay
+      // replaced (a failed send shouldn't revive a link we retired).
+      await this.resetTokenRepository.delete({
+        token_hash: hashResetToken(plainToken),
+      });
     }
+  }
+
+  /**
+   * Creates a new reset token unless a limit is hit (then returns null).
+   * Older tokens of the user are marked replaced, not deleted: they keep
+   * counting toward the per-user limit but no longer work.
+   */
+  private async issueTokenWithinLimits(
+    manager: EntityManager,
+    userId: string,
+    ipAddress?: string,
+  ): Promise<string | null> {
+    const now = Date.now();
+    // Row locks serialise concurrent requests for the same user.
+    const recentForUser = await manager
+      .createQueryBuilder(PasswordResetToken, 'token')
+      .select('token.id')
+      .where('token.user_id = :userId', { userId })
+      .andWhere('token.created_at > :since', {
+        since: new Date(now - PASSWORD_RESET.USER_WINDOW_MS),
+      })
+      .setLock('pessimistic_write')
+      .getMany();
+    if (recentForUser.length >= PASSWORD_RESET.USER_MAX_REQUESTS) {
+      this.logger.warn(`Password reset user limit hit for userId=${userId}`);
+      return null;
+    }
+
+    if (ipAddress) {
+      const recentFromIp = await manager
+        .createQueryBuilder(PasswordResetToken, 'token')
+        .select('token.id')
+        .where('token.ip_address = :ipAddress', { ipAddress })
+        .andWhere('token.created_at > :since', {
+          since: new Date(now - PASSWORD_RESET.IP_WINDOW_MS),
+        })
+        .getMany();
+      if (recentFromIp.length >= PASSWORD_RESET.IP_MAX_REQUESTS) {
+        this.logger.warn(
+          `Password reset IP limit hit (userId=${userId}, ${recentFromIp.length} links from one IP in the last hour)`,
+        );
+        return null;
+      }
+    }
+
+    await this.replaceOutstandingTokens(manager, userId);
+
+    const plainToken = crypto.randomBytes(32).toString('hex');
+    const tokenRecord = manager.create(PasswordResetToken, {
+      user_id: userId,
+      token_hash: hashResetToken(plainToken),
+      expires_at: new Date(now + PASSWORD_RESET.TOKEN_EXPIRY_MS),
+      ip_address: ipAddress ?? null,
+    });
+    await manager.save(PasswordResetToken, tokenRecord);
+    return plainToken;
+  }
+
+  /** Retires every still-usable link of the user, so only the newest works. */
+  private async replaceOutstandingTokens(
+    manager: EntityManager,
+    userId: string,
+  ): Promise<void> {
+    const outstanding = await manager
+      .createQueryBuilder(PasswordResetToken, 'token')
+      .where('token.user_id = :userId', { userId })
+      .andWhere('token.used_at IS NULL')
+      .andWhere('token.replaced_at IS NULL')
+      .andWhere('token.expires_at > :now', { now: new Date() })
+      .setLock('pessimistic_write')
+      .getMany();
+    if (outstanding.length === 0) return;
+
+    const replacedAt = new Date();
+    outstanding.forEach((token) => (token.replaced_at = replacedAt));
+    await manager.save(PasswordResetToken, outstanding);
   }
 
   async validateResetToken(
     plainToken: string,
   ): Promise<{ valid: boolean; emailHint?: string; reason?: string }> {
-    const tokenHash = crypto
-      .createHash('sha256')
-      .update(plainToken)
-      .digest('hex');
+    const tokenHash = hashResetToken(plainToken);
 
     const tokenRecord = await this.resetTokenRepository.findOne({
       where: { token_hash: tokenHash },
@@ -142,6 +181,7 @@ export class PasswordResetService {
 
     if (!tokenRecord) return { valid: false, reason: 'not_found' };
     if (tokenRecord.used_at) return { valid: false, reason: 'used' };
+    if (tokenRecord.replaced_at) return { valid: false, reason: 'replaced' };
     if (new Date() > tokenRecord.expires_at)
       return { valid: false, reason: 'expired' };
 
@@ -152,10 +192,7 @@ export class PasswordResetService {
   }
 
   async resetPassword(plainToken: string, newPassword: string): Promise<void> {
-    const tokenHash = crypto
-      .createHash('sha256')
-      .update(plainToken)
-      .digest('hex');
+    const tokenHash = hashResetToken(plainToken);
 
     // Fast pre-check: avoid entering a transaction for clearly invalid tokens
     const preCheck = await this.resetTokenRepository.findOne({
@@ -187,6 +224,7 @@ export class PasswordResetService {
       if (
         !tokenRecord ||
         tokenRecord.used_at ||
+        tokenRecord.replaced_at ||
         new Date() > tokenRecord.expires_at
       ) {
         throw new BadRequestException(
@@ -229,4 +267,8 @@ export class PasswordResetService {
 
     this.logger.log(`Password reset successful for userId=${confirmedUserId}`);
   }
+}
+
+function hashResetToken(plainToken: string): string {
+  return crypto.createHash('sha256').update(plainToken).digest('hex');
 }
