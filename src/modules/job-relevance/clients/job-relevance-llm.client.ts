@@ -16,6 +16,8 @@ import type {
   JobRelevanceDimensions,
   MandatoryTechAnalysis,
 } from '../interfaces/job-relevance.interface';
+import type { JobDetailsFromDescription } from '../interfaces/job-details-from-description.interface';
+import { parseJobDetailsFromDescription } from '../parsers/job-details-from-description.parser';
 
 interface ScoreParams {
   profileText: string;
@@ -32,8 +34,12 @@ interface ToolUseBlock {
   input: Record<string, unknown>;
 }
 
-/** Validated, typed subset of ToolUseBlock.input after parseToolUse succeeds. */
-interface ParsedToolInput {
+/**
+ * Validated, typed subset of ToolUseBlock.input after parseToolUse succeeds.
+ * `jobPosition` / `companyName` are empty strings when the model left them
+ * out or was unsure; they never fail the parse.
+ */
+interface ParsedToolInput extends JobDetailsFromDescription {
   score: number;
   verdict: JobRelevanceVerdict;
   dimensions: JobRelevanceDimensions;
@@ -312,6 +318,7 @@ export class JobRelevanceLlmClient {
         ? (input.strengths as string[]).slice(0, 3)
         : [],
       mandatoryTechs,
+      ...parseJobDetailsFromDescription(input),
     };
   }
 

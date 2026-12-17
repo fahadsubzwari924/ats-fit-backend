@@ -314,7 +314,7 @@ export class ResumeTailoringController {
    * credit on the full tailor.
    *
    * The Redis cache stores the scored result under
-   * `relevance:v6:{userId}:{extractId}:{profileVersion}:{jdHash}` — so when the client subsequently
+   * `relevance:v7:{userId}:{extractId}:{profileVersion}:{jdHash}` — so when the client subsequently
    * calls `/generate`, the orchestrator's relevance step is a free cache hit.
    */
   @Post('relevance')

@@ -4,6 +4,7 @@ import { JobRelevanceVerdict } from '../enums/job-relevance-verdict.enum';
 
 const VERDICT_VALUES = Object.values(JobRelevanceVerdict);
 const LABEL_VALUES = Object.values(JobRelevanceDimensionLabel);
+const JOB_DETAILS_MAX_LENGTH = JOB_RELEVANCE_CONSTANTS.JOB_DETAILS.MAX_LENGTH;
 
 export const RELEVANCE_TOOL = {
   name: JOB_RELEVANCE_CONSTANTS.LLM.TOOL_NAME,
@@ -16,7 +17,15 @@ export const RELEVANCE_TOOL = {
     // model could jump straight to scoring. Server derives `gaps` from this
     // list (filter where `presentInProfile === false`), so the schema does
     // NOT include a `gaps` field — there's nothing for the model to skip.
-    required: ['mandatoryTechs', 'score', 'verdict', 'dimensions', 'strengths'],
+    required: [
+      'mandatoryTechs',
+      'score',
+      'verdict',
+      'dimensions',
+      'strengths',
+      'jobPosition',
+      'companyName',
+    ],
     properties: {
       mandatoryTechs: {
         type: 'array',
@@ -76,6 +85,18 @@ export const RELEVANCE_TOOL = {
         maxItems: 3,
         items: { type: 'string', maxLength: 160 },
       },
+      jobPosition: {
+        type: 'string',
+        maxLength: JOB_DETAILS_MAX_LENGTH,
+        description:
+          'The job title exactly as written in <job_description> (e.g. "Senior Backend Engineer"). Empty string if the description does not clearly state one. Never invent or infer a title.',
+      },
+      companyName: {
+        type: 'string',
+        maxLength: JOB_DETAILS_MAX_LENGTH,
+        description:
+          'The hiring company\'s name exactly as written in <job_description>. Empty string if it is not stated, if only a recruiting agency or "our client" is named, or if unsure. Never guess it from a URL, a product name, or the candidate profile.',
+      },
     },
   },
 };
@@ -126,6 +147,12 @@ export const RUBRIC_SYSTEM_BLOCK = `You are a job-fit analyst. Score how well a 
   Step 6 — Strengths.
     Up to 3 entries naming the specific technologies and role aspects the
     candidate has that align with the JD. Do not pad with generic phrases.
+
+  Step 7 — Job title and company.
+    Copy the job title (\`jobPosition\`) and the hiring company's name
+    (\`companyName\`) exactly as they appear in <job_description>. Use an
+    empty string for either one that the description does not clearly state.
+    Do not guess, translate, or take them from anywhere else.
 </process>
 
 <important>
@@ -157,11 +184,19 @@ export function buildJobBlock(
     0,
     JOB_RELEVANCE_CONSTANTS.TRUNCATION.JD_MAX_CHARS,
   );
-  return `<position>${jobPosition}</position>
-<company>${companyName}</company>
-<job_description>
+  const knownDetails = [
+    optionalTag('position', jobPosition),
+    optionalTag('company', companyName),
+  ].filter((tag) => tag.length > 0);
+  return `${knownDetails.map((tag) => `${tag}\n`).join('')}<job_description>
 ${jd}
 </job_description>
 
 Call ${JOB_RELEVANCE_CONSTANTS.LLM.TOOL_NAME} with your assessment.`;
+}
+
+/** A blank value is left out rather than sent as an empty tag. */
+function optionalTag(tagName: string, value: string): string {
+  const trimmed = value?.trim() ?? '';
+  return trimmed ? `<${tagName}>${trimmed}</${tagName}>` : '';
 }
