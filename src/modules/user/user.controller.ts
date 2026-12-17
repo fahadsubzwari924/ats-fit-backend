@@ -189,7 +189,15 @@ export class UserController {
           resetDate: {
             type: 'string',
             format: 'date-time',
-            description: 'Date when usage counters reset',
+            description:
+              'When usage counters reset: 00:00 UTC on the 1st of next month, every plan',
+          },
+          renewsOn: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+            description:
+              'When the paid subscription renews (same as GET /subscriptions/me), else null',
           },
         },
       },
@@ -261,9 +269,9 @@ export class UserController {
   @Post('replace-resume')
   @UseInterceptors(FileInterceptor('file'))
   @ApiOperation({
-    summary: 'Replace active resume (premium only)',
+    summary: 'Replace active resume (quota per plan)',
     description:
-      'Atomically archives current resume and enqueues new file for extraction. Max 3 replacements per billing period.',
+      'Atomically archives current resume and enqueues new file for extraction. Pro: 3 replacements per billing period. Free: 1 per UTC calendar month.',
   })
   @ApiResponse({ status: 201, description: 'Replacement queued' })
   async replaceResume(

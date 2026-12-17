@@ -29,8 +29,8 @@ export class ContactController {
     @Body(new ValidationPipe({ whitelist: true })) dto: SubmitContactDto,
     @Req() req: Request,
   ): Promise<{ message: string }> {
-    // Railway sets X-Real-IP itself; a visitor can write X-Forwarded-For
-    const clientIp = req.get('x-real-ip') ?? req.ip ?? 'unknown';
+    // req.ip honours `trust proxy` (main.ts): the client can't forge it.
+    const clientIp = req.ip ?? 'unknown';
     await this.contactService.submit(dto, clientIp);
     return {
       message:

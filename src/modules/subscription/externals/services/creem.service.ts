@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../../shared/constants/error-codes';
 import { resolveCreemServer } from '../utils/resolve-creem-server.util';
+import { GATEWAY_CANCEL_TIMEOUT_MS } from '../../constants/subscription-cancel.constants';
 
 /**
  * This is the ONLY file in the codebase permitted to import from the `creem`
@@ -136,6 +137,7 @@ export class CreemService {
       return await this.getClient().subscriptions.cancel(
         subscriptionId,
         cancelRequest,
+        { timeoutMs: GATEWAY_CANCEL_TIMEOUT_MS },
       );
     } catch (error) {
       if (error instanceof CustomHttpException) {

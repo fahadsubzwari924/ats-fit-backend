@@ -68,10 +68,8 @@ export class AuthController {
     @Body(ValidationPipe) dto: ForgotPasswordDto,
     @Req() req: Request,
   ): Promise<{ message: string }> {
-    const clientIp =
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ??
-      req.ip;
-    await this.passwordResetService.requestPasswordReset(dto.email, clientIp);
+    // req.ip honours `trust proxy` (main.ts): the client can't forge it.
+    await this.passwordResetService.requestPasswordReset(dto.email, req.ip);
     return {
       message: 'If that email is registered, a reset link has been sent.',
     };

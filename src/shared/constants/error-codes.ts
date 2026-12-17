@@ -81,6 +81,8 @@ export const ERROR_CODES = {
   CUSTOMER_PORTAL_URL_CREATION_FAILED:
     'ERR_CUSTOMER_PORTAL_URL_CREATION_FAILED',
   FAILED_TO_CANCEL_SUBSCRIPTION: 'ERR_FAILED_TO_CANCEL_SUBSCRIPTION',
+  // 6: the gateway didn't confirm the cancel; the subscription is unchanged.
+  CANCEL_FAILED: 'ERR_CANCEL_FAILED',
 
   // Batch tailoring errors
   BATCH_LIMIT_EXCEEDED: 'ERR_BATCH_LIMIT_EXCEEDED',

@@ -20,12 +20,11 @@ import {
  * A length of experience is backed when it's within the years worked (from
  * role dates), or the resume states the same length itself.
  */
-function isDurationBacked(
+export function isDurationBacked(
   duration: LetterNumber,
-  evidence: LetterCheckEvidence,
+  years: number | null,
   resumeDurations: LetterNumber[],
 ): boolean {
-  const years = evidence.experienceYears;
   if (years !== null && duration.value <= years + DURATION_TOLERANCE_YEARS) {
     return true;
   }
@@ -74,7 +73,7 @@ export function buildLetterChecks(
     kind: number.kind,
     inResume:
       number.kind === LetterNumberKind.DURATION
-        ? isDurationBacked(number, evidence, resumeDurations)
+        ? isDurationBacked(number, evidence.experienceYears, resumeDurations)
         : isFigureBacked(number, resumeFigures),
   }));
   return {

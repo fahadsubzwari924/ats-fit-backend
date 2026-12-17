@@ -38,6 +38,8 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '../../../shared/exceptions/custom-http-exceptions';
+import { isGatewayCancelFailure } from '../utils/gateway-cancel-failure.util';
+import { toCancelledSubscriptionSummary } from '../utils/cancelled-subscription.mapper';
 import { MESSAGES } from '../../../shared/constants/messages';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { Public } from '../../auth/decorators/public.decorator';
@@ -499,11 +501,17 @@ export class SubscriptionController {
   @ApiOperation({ summary: 'Cancel a user subscription' })
   @ApiResponse({
     status: 200,
-    description: 'Subscription cancelled successfully',
+    description:
+      'Subscription cancelled: { message, subscription: { id, status, endsOn } }',
   })
   @ApiResponse({
     status: 400,
     description: 'Subscription not active or not owned by user',
+  })
+  @ApiResponse({
+    status: 502,
+    description:
+      'ERR_CANCEL_FAILED - the payment gateway did not confirm; nothing changed',
   })
   @ApiResponse({ status: 404, description: 'Subscription not found' })
   async cancelSubscription(
@@ -524,7 +532,7 @@ export class SubscriptionController {
       this.logger.log(`Subscription ${id} cancelled successfully`);
       return {
         message: MESSAGES.SUBSCRIPTION_CANCELLED_SUCCESSFULLY,
-        subscription: cancelled,
+        subscription: toCancelledSubscriptionSummary(cancelled),
       };
     } catch (error) {
       this.logger.error('cancelSubscription -> error:', {
@@ -535,7 +543,8 @@ export class SubscriptionController {
 
       if (
         error instanceof NotFoundException ||
-        error instanceof BadRequestException
+        error instanceof BadRequestException ||
+        isGatewayCancelFailure(error)
       ) {
         throw error;
       }

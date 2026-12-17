@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import {
   ValidationPipe,
@@ -15,10 +16,18 @@ import { RequestIdMiddleware } from './shared/modules/response/request-id.middle
 import { Request, Response, NextFunction } from 'express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { parseCorsOrigins } from './config/cors-origins';
+import { TRUSTED_PROXY_HOPS } from './config/trusted-proxy';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+
+  // Railway puts exactly one proxy in front of the app. Trusting one hop
+  // makes req.ip the address that proxy saw (the last X-Forwarded-For
+  // entry), which a client can't forge by sending its own header.
+  app.set('trust proxy', TRUSTED_PROXY_HOPS);
 
   // Enable graceful shutdown for Cloud Run
   app.enableShutdownHooks();

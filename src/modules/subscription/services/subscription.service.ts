@@ -12,6 +12,7 @@ import {
   ISubscriptionSummary,
 } from '../interfaces/subscription.interface';
 import {
+  BadGatewayException,
   BadRequestException,
   ForbiddenException,
   NotFoundException,
@@ -35,6 +36,7 @@ import { PaymentService } from '../../../shared/services/payment.service';
 import { MESSAGES } from '../../../shared/constants/messages';
 import { hasPaidAccess } from '../../../shared/utils/subscription-access.util';
 import { SUBSCRIPTION_METADATA_KEYS } from '../constants/subscription-webhook.constants';
+import { GATEWAY_CANCELLED_STATUSES } from '../constants/subscription-cancel.constants';
 import {
   canEnterPastDue,
   isClosedSubscription,
@@ -781,29 +783,12 @@ export class SubscriptionService {
       );
     }
 
-    // Cancel at the gateway in scheduled mode (access retained until period end).
-    // 4xx = subscription doesn't exist at gateway (record locally but log ERROR)
-    // Network/5xx = transient — still record locally, ops can reconcile via webhook
-    try {
-      await this.paymentService.cancelSubscription({
-        subscriptionId: subscription.payment_gateway_subscription_id,
-      });
-      this.logger.log(
-        `Gateway cancellation (scheduled) confirmed for ${subscription.payment_gateway_subscription_id}`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Gateway cancellation call failed for ${subscription.payment_gateway_subscription_id} — proceeding with ` +
-          `local cancellation flag only. The local record now says "scheduled to cancel" but the gateway may not. ` +
-          `MANUAL RECONCILIATION REQUIRED: confirm the gateway actually cancels it before the current period ends, ` +
-          `or the customer keeps being billed after they asked to cancel.`,
-        {
-          error: error?.message,
-          gatewaySubId: subscription.payment_gateway_subscription_id,
-        },
-      );
-      // Intentionally not re-throwing: local DB update captures user intent.
-    }
+    // Cancel at the gateway first (scheduled mode: access retained until
+    // period end). If that fails, the local row stays as it was so the user
+    // is never shown "cancelled" while the gateway keeps billing them.
+    await this.cancelAtGatewayOrConfirmCancelled(
+      subscription.payment_gateway_subscription_id,
+    );
 
     const cancelled = await this.update(subscriptionId, {
       status: SubscriptionStatus.SCHEDULED_CANCEL,
@@ -818,6 +803,52 @@ export class SubscriptionService {
     );
 
     return cancelled;
+  }
+
+  /**
+   * Cancels the subscription at the gateway in scheduled mode. When the call
+   * fails, the gateway's own state is read back: a subscription it already
+   * reports as cancelled or scheduled to cancel counts as success, so a retry
+   * after a lost response doesn't get stuck. Anything else (gateway error,
+   * timeout, unreadable state) throws 502 ERR_CANCEL_FAILED.
+   */
+  private async cancelAtGatewayOrConfirmCancelled(
+    gatewaySubscriptionId: string,
+  ): Promise<void> {
+    try {
+      await this.paymentService.cancelSubscription({
+        subscriptionId: gatewaySubscriptionId,
+      });
+      this.logger.log(
+        `Gateway cancellation (scheduled) confirmed for ${gatewaySubscriptionId}`,
+      );
+      return;
+    } catch (error) {
+      this.logger.warn(
+        `Gateway cancellation call failed for ${gatewaySubscriptionId}; checking whether it is already cancelled`,
+        { error: error?.message },
+      );
+    }
+
+    const gatewayStatus = await this.paymentService
+      .getSubscription(gatewaySubscriptionId)
+      .then((info) => info.status)
+      .catch((): null => null);
+
+    if (gatewayStatus && GATEWAY_CANCELLED_STATUSES.has(gatewayStatus)) {
+      this.logger.log(
+        `Subscription ${gatewaySubscriptionId} is already ${gatewayStatus} at the gateway; treating cancel as done`,
+      );
+      return;
+    }
+
+    this.logger.error(
+      `Gateway cancellation failed for ${gatewaySubscriptionId} (gateway status: ${gatewayStatus ?? 'unknown'}); local subscription left unchanged`,
+    );
+    throw new BadGatewayException(
+      MESSAGES.CANCEL_FAILED,
+      ERROR_CODES.CANCEL_FAILED,
+    );
   }
 
   //#region Payment Gateway Event Processing (Decoupled)

@@ -14,6 +14,7 @@ import { User } from '../../database/entities';
 import { BetaInvite } from '../../database/entities/beta-invite.entity';
 import { PasswordResetToken } from '../../database/entities/password-reset-token.entity';
 import { PasswordResetService } from './services/password-reset.service';
+import { PasswordResetTokenPurgeService } from './services/password-reset-token-purge.service';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { UserModule } from '../user/user.module';
 import { GoogleService } from '../../shared/modules/external/services/google.service';
@@ -46,6 +47,7 @@ import { BrevoService } from '../../shared/modules/external/services/brevo.servi
     GoogleService,
     BrevoService,
     PasswordResetService,
+    PasswordResetTokenPurgeService,
   ],
   controllers: [AuthController],
   exports: [
