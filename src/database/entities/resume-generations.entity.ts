@@ -81,6 +81,10 @@ export class ResumeGeneration {
   @Column({ nullable: true })
   pdf_s3_key: string;
 
+  /** Pages of the stored PDF; set when it is (re-)rendered (J9). */
+  @Column({ name: 'page_count', type: 'int', nullable: true })
+  page_count: number | null;
+
   @Column('jsonb', { nullable: true })
   job_analysis: any;
 

@@ -75,7 +75,7 @@ export function countQuestions(
   };
 }
 
-function flattenSkills(skills: Skills | undefined): string[] {
+export function flattenSkills(skills: Skills | undefined): string[] {
   const all = Object.values(skills ?? {}).flatMap((group: unknown) =>
     Array.isArray(group) ? (group as unknown[]) : [],
   );

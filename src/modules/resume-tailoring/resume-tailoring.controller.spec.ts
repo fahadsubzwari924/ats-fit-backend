@@ -19,6 +19,7 @@ import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { Reflector } from '@nestjs/core';
 import { UsageTrackingInterceptor } from '../rate-limit/usage-tracking.interceptor';
+import { GenerationChangesService } from './generation-detail/services/generation-changes.service';
 
 describe('ResumeTailoringController - Batch Resume Tailoring Limit', () => {
   let controller: ResumeTailoringController;
@@ -85,6 +86,10 @@ describe('ResumeTailoringController - Batch Resume Tailoring Limit', () => {
         {
           provide: RateLimitService,
           useValue: mockRateLimitService,
+        },
+        {
+          provide: GenerationChangesService,
+          useValue: { countsFor: jest.fn(), diffFor: jest.fn() },
         },
         {
           provide: ResumeTemplateService,

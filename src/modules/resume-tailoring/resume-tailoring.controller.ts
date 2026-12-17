@@ -59,6 +59,8 @@ import { TailoredResumeResponseMapper } from './mappers/tailored-resume-response
 import { JOB_RELEVANCE_CONSTANTS } from '../job-relevance/constants/job-relevance.constants';
 import { JobRelevanceEngine } from '../job-relevance/enums/job-relevance-engine.enum';
 import { AsciiSafeJsonUtil } from '../../shared/utils/ascii-safe-json.util';
+import { GenerationChangesService } from './generation-detail/services/generation-changes.service';
+import type { GenerationChangeCounts } from './generation-detail/interfaces/generation-change.interface';
 
 @ApiTags('Resume Tailoring')
 @Controller('resume-tailoring')
@@ -74,6 +76,7 @@ export class ResumeTailoringController {
     private readonly coverLetterGenerationService: CoverLetterGenerationService,
     private readonly coverLetterPdfService: CoverLetterPdfService,
     private readonly rateLimitService: RateLimitService,
+    private readonly generationChanges: GenerationChangesService,
   ) {}
 
   @Get('templates')
@@ -263,7 +266,12 @@ export class ResumeTailoringController {
       // Convert base64 to buffer for PDF download
       const pdfBuffer = Buffer.from(result.pdfContent, 'base64');
 
-      TailoredResumeResponseMapper.applyHeaders(res, result, pdfBuffer.length);
+      TailoredResumeResponseMapper.applyHeaders(
+        res,
+        result,
+        pdfBuffer.length,
+        await this.changeCountsFor(result.resumeGenerationId, request),
+      );
 
       // Send the PDF buffer directly
       res.end(pdfBuffer);
@@ -363,7 +371,11 @@ export class ResumeTailoringController {
         ERROR_CODES.AUTH_REQUIRED,
       );
     }
-    const diff = await this.resumeService.getChangesDiff(generationId, userId);
+    // Same comparison and counts as GET /generations/:id (KB 2); the saved
+    // diff only when there is no original to compare with.
+    const diff =
+      (await this.generationChanges.diffFor(generationId, userId)) ??
+      (await this.resumeService.getChangesDiff(generationId, userId));
     return { changesDiff: diff };
   }
 
@@ -622,6 +634,26 @@ export class ResumeTailoringController {
         totalProcessingTimeMs: Date.now() - startTime,
       },
     };
+  }
+
+  /**
+   * Header counts from the generation's list of changes (KB 2). A failure
+   * keeps the pipeline's own numbers rather than failing the download.
+   */
+  private async changeCountsFor(
+    generationId: string,
+    request: RequestWithUserContext,
+  ): Promise<GenerationChangeCounts | null> {
+    const userId = request.userContext?.userId;
+    if (!userId) return null;
+    try {
+      return await this.generationChanges.countsFor(generationId, userId);
+    } catch (countError) {
+      this.logger.warn(
+        `Change counts unavailable for generation ${generationId}: ${(countError as Error).message}`,
+      );
+      return null;
+    }
   }
 
   /**
