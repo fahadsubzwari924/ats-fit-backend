@@ -3,11 +3,15 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job } from 'bull';
 import { BrevoService } from '../../../shared/modules/external/services/brevo.service';
+import {
+  displayNameOrUndefined,
+  greetingName,
+} from '../../../shared/utils/greeting-name.util';
 
 interface BetaRedeemedEmailJobData {
   userId: string;
   email: string;
-  name?: string;
+  name?: string | null;
   betaAccessUntil: Date;
 }
 
@@ -45,10 +49,10 @@ export class BetaRedeemedEmailProcessor {
 
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email, name: name ?? email }],
+        to: [{ email, name: displayNameOrUndefined(name) }],
         templateId,
         params: {
-          name: name ?? email,
+          name: greetingName(name),
           beta_access_until: new Date(betaAccessUntil).toDateString(),
           dashboard_url: `${frontendUrl}/dashboard`,
         },

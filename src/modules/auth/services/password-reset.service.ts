@@ -10,6 +10,10 @@ import { BrevoService } from '../../../shared/modules/external/services/brevo.se
 import { BadRequestException } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { matchesEmailIgnoringCase } from '../../../shared/utils/email-normalize.util';
+import {
+  displayNameOrUndefined,
+  greetingName,
+} from '../../../shared/utils/greeting-name.util';
 
 const TOKEN_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -103,10 +107,12 @@ export class PasswordResetService {
 
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email: user.email, name: user.full_name }],
+        to: [
+          { email: user.email, name: displayNameOrUndefined(user.full_name) },
+        ],
         templateId: this.passwordResetTemplateId,
         params: {
-          userName: user.full_name,
+          userName: greetingName(user.full_name),
           resetLink,
           expiresIn: '1 hour',
         },
@@ -202,10 +208,15 @@ export class PasswordResetService {
     // Send confirmation email after transaction commits (best-effort)
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email: confirmedUser.email, name: confirmedUser.full_name }],
+        to: [
+          {
+            email: confirmedUser.email,
+            name: displayNameOrUndefined(confirmedUser.full_name),
+          },
+        ],
         templateId: this.passwordChangedTemplateId,
         params: {
-          userName: confirmedUser.full_name,
+          userName: greetingName(confirmedUser.full_name),
           changedAt: new Date().toUTCString(),
         },
       });

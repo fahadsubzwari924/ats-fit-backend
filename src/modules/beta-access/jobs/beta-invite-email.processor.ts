@@ -3,11 +3,15 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job } from 'bull';
 import { BrevoService } from '../../../shared/modules/external/services/brevo.service';
+import {
+  displayNameOrUndefined,
+  greetingName,
+} from '../../../shared/utils/greeting-name.util';
 
 interface BetaInviteEmailJobData {
   inviteId: string;
   email: string;
-  name?: string;
+  name?: string | null;
   code: string;
   expiresAt: Date;
 }
@@ -44,10 +48,10 @@ export class BetaInviteEmailProcessor {
 
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email, name: name ?? email }],
+        to: [{ email, name: displayNameOrUndefined(name) }],
         templateId,
         params: {
-          name: name ?? email,
+          name: greetingName(name),
           code,
           expires_at: new Date(expiresAt).toDateString(),
           redeem_url: `${frontendUrl}/signup?code=${encodeURIComponent(code)}&email=${encodeURIComponent(email)}`,

@@ -11,11 +11,15 @@ import {
 } from '../../../database/entities/beta-invite.entity';
 import { User, UserPlan } from '../../../database/entities/user.entity';
 import { BrevoService } from '../../../shared/modules/external/services/brevo.service';
+import {
+  displayNameOrUndefined,
+  greetingName,
+} from '../../../shared/utils/greeting-name.util';
 
 interface BetaExpiringSoonEmailJobData {
   userId: string;
   email: string;
-  name?: string;
+  name?: string | null;
   daysRemaining: number;
   betaAccessUntil: Date;
 }
@@ -23,13 +27,13 @@ interface BetaExpiringSoonEmailJobData {
 interface BetaEndedOfferEmailJobData {
   userId: string;
   email: string;
-  name?: string;
+  name?: string | null;
 }
 
 interface BetaPostExpiryFollowupEmailJobData {
   userId: string;
   email: string;
-  name?: string;
+  name?: string | null;
 }
 
 @Processor('beta-access')
@@ -210,10 +214,10 @@ export class BetaExpirySweepProcessor {
 
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email, name: name ?? email }],
+        to: [{ email, name: displayNameOrUndefined(name) }],
         templateId,
         params: {
-          name: name ?? email,
+          name: greetingName(name),
           days_remaining: daysRemaining,
           beta_access_until: new Date(betaAccessUntil).toDateString(),
           checkout_url: `${frontendUrl}/billing`,
@@ -261,10 +265,10 @@ export class BetaExpirySweepProcessor {
 
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email, name: name ?? email }],
+        to: [{ email, name: displayNameOrUndefined(name) }],
         templateId,
         params: {
-          name: name ?? email,
+          name: greetingName(name),
           checkout_url: `${frontendUrl}/billing`,
         },
       });
@@ -310,10 +314,10 @@ export class BetaExpirySweepProcessor {
 
     try {
       await this.brevoService.sendTransactionalEmail({
-        to: [{ email, name: name ?? email }],
+        to: [{ email, name: displayNameOrUndefined(name) }],
         templateId,
         params: {
-          name: name ?? email,
+          name: greetingName(name),
           checkout_url: `${frontendUrl}/billing`,
         },
       });
