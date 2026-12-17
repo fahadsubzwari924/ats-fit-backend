@@ -44,7 +44,6 @@ export class ResumeUploadService {
       return {
         id: resume.id,
         fileName: resume.fileName,
-        s3Url: resume.s3Url,
         asyncProcessing: {
           processingId: extract.id,
           status: extract.queueMessage?.status || QueueMessageStatus.QUEUED,

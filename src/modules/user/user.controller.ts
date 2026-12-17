@@ -262,7 +262,6 @@ export class UserController {
       properties: {
         id: { type: 'string', description: 'Resume ID' },
         fileName: { type: 'string', description: 'File name' },
-        s3Url: { type: 'string', description: 'S3 URL' },
         asyncProcessing: {
           type: 'object',
           description: 'Async processing info (for all registered users)',

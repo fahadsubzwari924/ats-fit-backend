@@ -23,7 +23,11 @@ describe('ResumeContentService.getExtractionStatus', () => {
         updatedAt: new Date('2026-12-01T10:01:00Z'),
         queueMessage: {
           status: QueueMessageStatus.COMPLETED,
-          payload: { s3Url: 'https://bucket/cv.pdf' },
+          payload: {
+            fileName: 'cv.pdf',
+            fileHash: 'hash-1',
+            s3Url: 'https://bucket.s3.us-east-1.amazonaws.com/user-1-cv.pdf',
+          },
           errorDetails: null,
           completedAt: new Date('2026-12-01T10:01:00Z'),
         },
@@ -53,6 +57,18 @@ describe('ResumeContentService.getExtractionStatus', () => {
       createdAt: new Date('2026-12-01T10:00:00Z'),
       completedAt: new Date('2026-12-01T10:01:00Z'),
     });
+  });
+
+  it('lists processed resumes without the storage URL of the file', async () => {
+    const [processed] = await service.getUserExtractedResumes(USER_ID);
+
+    expect(processed.queueMessage.payload).toEqual({
+      fileName: 'cv.pdf',
+      fileHash: 'hash-1',
+    });
+    expect(processed.originalFileName).toBe('cv.pdf');
+    expect(JSON.stringify(processed)).not.toContain('amazonaws');
+    expect(extracts.rows[0].queueMessage.payload.s3Url).toBeDefined();
   });
 
   it('has no side effects when polled', async () => {

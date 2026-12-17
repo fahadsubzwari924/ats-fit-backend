@@ -5,6 +5,7 @@ import { ExtractedResumeContent } from '../../../database/entities/extracted-res
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
 import { ResumeExtractionStatusDto } from '../dtos/resume-extraction-status.dto';
 import { IResumeContentProvider } from '../../../shared/interfaces/resume-content-provider.interface';
+import { toProcessedResumeResponse } from '../mappers/processed-resume.mapper';
 
 /**
  * Resume Content Service
@@ -135,14 +136,16 @@ export class ResumeContentService implements IResumeContentProvider {
    * Get all extracted resumes for a user (with queue message details)
    * Note: Generally users have only one resume, but this supports historical data
    */
+  /** Client list: the storage URL of each file is left out (private bucket). */
   async getUserExtractedResumes(
     userId: string,
   ): Promise<ExtractedResumeContent[]> {
-    return this.extractedResumeRepository.find({
+    const extracts = await this.extractedResumeRepository.find({
       where: { userId, isActive: true },
       relations: ['queueMessage'],
       order: { createdAt: 'DESC' },
     });
+    return extracts.map(toProcessedResumeResponse);
   }
 
   /**

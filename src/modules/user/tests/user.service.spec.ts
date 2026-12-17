@@ -186,5 +186,45 @@ describe('UserService', () => {
         [],
       );
     });
+
+    it('lists only the active file, without its storage URL', async () => {
+      const file = {
+        id: 'resume-1',
+        fileName: 'cv.pdf',
+        fileSize: 1000,
+        mimeType: 'application/pdf',
+        s3Url: 'https://bucket.s3.us-east-1.amazonaws.com/user-1-cv.pdf',
+        isActive: true,
+        archivedAt: null,
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+      };
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-1',
+        plan: UserPlan.FREEMIUM,
+        is_active: true,
+        uploadedResumes: [
+          file,
+          { ...file, id: 'resume-0', isActive: false, archivedAt: new Date() },
+        ],
+      });
+      rateLimitService.getFormattedFeatureUsage.mockResolvedValue([]);
+      accountPlanSummaryService.summarize.mockResolvedValue({});
+
+      const me = await service.getCurrentUser('user-1');
+
+      expect(me.uploadedResumes).toEqual([
+        {
+          id: 'resume-1',
+          fileName: 'cv.pdf',
+          fileSize: 1000,
+          mimeType: 'application/pdf',
+          isActive: true,
+          createdAt: file.createdAt,
+          updatedAt: file.updatedAt,
+        },
+      ]);
+      expect(JSON.stringify(me)).not.toContain('amazonaws');
+    });
   });
 });

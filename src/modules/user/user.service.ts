@@ -15,6 +15,7 @@ import { UserMeResponseDto } from './dtos/user-me-response.dto';
 import { BetaEntitlementService } from '../beta-access/services/beta-entitlement.service';
 import { matchesEmailIgnoringCase } from '../../shared/utils/email-normalize.util';
 import { AccountPlanSummaryService } from './services/account-plan-summary.service';
+import { toUploadedResumeSummary } from './mappers/uploaded-resume.mapper';
 
 export interface IUserContext {
   userId?: string;
@@ -167,9 +168,9 @@ export class UserService {
 
     // Only the active resume is user-facing; archived (replaced) resumes
     // are kept for restore-on-failure but must not appear in `uploadedResumes`.
-    const activeResumes = (user.uploadedResumes ?? []).filter(
-      (r) => r.isActive,
-    );
+    const activeResumes = (user.uploadedResumes ?? [])
+      .filter((r) => r.isActive)
+      .map(toUploadedResumeSummary);
 
     return {
       id: user.id,
