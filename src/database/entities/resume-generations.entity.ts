@@ -11,6 +11,11 @@ import { User } from './user.entity';
 import { ResumeTemplate } from './resume-templates.entity';
 import { JobApplication } from './job-application.entity';
 import type { JobRelevanceResult } from '../../modules/job-relevance/interfaces/job-relevance.interface';
+import type {
+  CoverLetterContent,
+  CoverLetterResult,
+} from '../../modules/resume-tailoring/interfaces/cover-letter.interface';
+import { CoverLetterStatus } from '../../modules/resume-tailoring/cover-letter/enums/cover-letter-status.enum';
 
 @Entity({ name: 'resume_generations' })
 @Index('IDX_resume_generations_job_application_created', [
@@ -98,8 +103,56 @@ export class ResumeGeneration {
   @Column('jsonb', { nullable: true })
   changes_diff: any;
 
+  /** The letter as written; edits never change it (L1). */
   @Column('jsonb', { nullable: true })
-  cover_letter: any;
+  cover_letter: CoverLetterResult | null;
+
+  /** The user's saved edit of the letter; null when unedited (L1). */
+  @Column('jsonb', { name: 'cover_letter_edited', nullable: true })
+  cover_letter_edited: CoverLetterContent | null;
+
+  /** none → writing → ready | failed (L2). */
+  @Column({
+    name: 'cover_letter_status',
+    type: 'varchar',
+    length: 16,
+    default: CoverLetterStatus.NONE,
+  })
+  cover_letter_status: CoverLetterStatus;
+
+  /** When the current (or last) write started; also its claim token. */
+  @Column({
+    name: 'cover_letter_started_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  cover_letter_started_at: Date | null;
+
+  @Column({
+    name: 'cover_letter_generated_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  cover_letter_generated_at: Date | null;
+
+  @Column({
+    name: 'cover_letter_edited_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  cover_letter_edited_at: Date | null;
+
+  /** 1 when written, +1 per saved edit; PATCH must send it (L1). */
+  @Column({ name: 'cover_letter_version', type: 'int', default: 0 })
+  cover_letter_version: number;
+
+  /** First download of the letter PDF (Q16: "ready" from that day). */
+  @Column({
+    name: 'cover_letter_downloaded_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  cover_letter_downloaded_at: Date | null;
 
   @Column({ name: 'prompt_version', nullable: true, length: 16 })
   prompt_version: string | null;
