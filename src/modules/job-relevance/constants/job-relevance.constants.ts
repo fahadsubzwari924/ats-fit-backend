@@ -4,7 +4,6 @@ export const JOB_RELEVANCE_CONSTANTS = {
     MEDIUM_MAX: 65,
   },
   LLM: {
-    MODEL: 'claude-haiku-4-5-20251001',
     /**
      * Output token budget for the structured relevance response. Sized for
      * the v4 schema: up to `MANDATORY_TECHS_MAX` (8) enumerated tech entries

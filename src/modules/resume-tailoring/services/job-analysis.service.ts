@@ -1,3 +1,4 @@
+import { aiModel } from '../../../shared/constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import { OpenAIService } from '../../../shared/modules/external/services/open_ai.service';
 import { PromptService } from '../../../shared/services/prompt.service';
@@ -10,7 +11,6 @@ import {
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { JD_ANALYSIS_PROMPT_VERSION } from '../../../shared/constants/prompt-versions.constants';
 import {
-  MODEL_JD_ANALYSIS,
   TEMP_JD_ANALYSIS,
   MAX_TOKENS_JD_ANALYSIS,
 } from '../../../shared/constants/resume-tailoring.constants';
@@ -95,7 +95,7 @@ export class JobAnalysisService {
         );
 
       const response = await this.openAIService.chatCompletion({
-        model: MODEL_JD_ANALYSIS,
+        model: aiModel('OPENAI_JD_ANALYSIS_MODEL'),
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },

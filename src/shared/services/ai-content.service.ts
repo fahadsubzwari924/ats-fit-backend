@@ -1,3 +1,4 @@
+import { aiModel } from '../constants/ai-models.constants';
 import { Injectable } from '@nestjs/common';
 import { OpenAIService } from '../modules/external/services/open_ai.service';
 import { TailoredContent } from '../../modules/resume-tailoring/interfaces/resume-extracted-keywords.interface';
@@ -7,7 +8,6 @@ import { TailoredContentJsonSchema } from '../../modules/resume-tailoring/schema
 import { InternalServerErrorException } from '../exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../constants/error-codes';
 import {
-  MODEL_RESUME_EXTRACTION,
   TEMP_RESUME_EXTRACTION,
   MAX_TOKENS_RESUME_EXTRACTION,
 } from '../constants/resume-tailoring.constants';
@@ -30,7 +30,7 @@ export class AIContentService {
       this.promptService.getResumeContentExtractionUserPrompt(resumeText);
 
     const result = await this.openAIService.chatCompletion({
-      model: MODEL_RESUME_EXTRACTION,
+      model: aiModel('OPENAI_RESUME_EXTRACTION_MODEL'),
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },

@@ -1,4 +1,5 @@
 // openai.service.ts
+import { aiModel } from '../../../constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import OpenAI from 'openai';
 import { ConfigService } from '@nestjs/config';
@@ -118,7 +119,7 @@ export class OpenAIService {
 
   async getEmbeddings(
     input: string | string[],
-    model: string = 'text-embedding-3-small',
+    model: string = aiModel('OPENAI_EMBEDDING_MODEL'),
   ): Promise<number[] | number[][]> {
     try {
       const response = await this.openai.embeddings.create({
@@ -139,7 +140,7 @@ export class OpenAIService {
   // Alternative: Create separate methods for better type safety
   async getSingleEmbedding(
     text: string,
-    model: string = 'text-embedding-3-small',
+    model: string = aiModel('OPENAI_EMBEDDING_MODEL'),
   ): Promise<number[]> {
     try {
       const response = await this.openai.embeddings.create({
@@ -156,7 +157,7 @@ export class OpenAIService {
 
   async getMultipleEmbeddings(
     texts: string[],
-    model: string = 'text-embedding-3-small',
+    model: string = aiModel('OPENAI_EMBEDDING_MODEL'),
   ): Promise<number[][]> {
     try {
       const response = await this.openai.embeddings.create({

@@ -1,3 +1,4 @@
+import { AI_MODEL_DEFAULTS } from '../../../constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '../../../exceptions/custom-http-exceptions';
@@ -36,7 +37,7 @@ export class ClaudeService {
     this.baseUrl = this.configService.get<string>('CLAUDE_CHAT_API_ENDPOINT');
     this.defaultModel = this.configService.get<string>(
       'CLAUDE_MODEL',
-      'claude-sonnet-5-5',
+      AI_MODEL_DEFAULTS.CLAUDE_MODEL,
     );
     this.maxConcurrentRequests = this.configService.get<number>(
       'CLAUDE_MAX_CONCURRENT',

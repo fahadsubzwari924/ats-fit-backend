@@ -1,3 +1,4 @@
+import { aiModel } from '../../../shared/constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JOB_RELEVANCE_CONSTANTS } from '../constants/job-relevance.constants';
@@ -209,7 +210,7 @@ export class JobRelevanceLlmClient {
     signal: AbortSignal,
   ): Promise<Record<string, unknown>> {
     const body = {
-      model: JOB_RELEVANCE_CONSTANTS.LLM.MODEL,
+      model: aiModel('JOB_RELEVANCE_MODEL'),
       max_tokens: JOB_RELEVANCE_CONSTANTS.LLM.MAX_TOKENS,
       tools: [RELEVANCE_TOOL],
       tool_choice: {
@@ -376,7 +377,7 @@ export class JobRelevanceLlmClient {
     return {
       ...parsed,
       engine: JobRelevanceEngine.LLM,
-      model: JOB_RELEVANCE_CONSTANTS.LLM.MODEL,
+      model: aiModel('JOB_RELEVANCE_MODEL'),
       latencyMs: Date.now() - started,
       cacheKey: null,
       computedAt: new Date().toISOString(),

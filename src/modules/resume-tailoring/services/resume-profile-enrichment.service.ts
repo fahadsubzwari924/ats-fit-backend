@@ -1,3 +1,4 @@
+import { AI_MODEL_DEFAULTS } from '../../../shared/constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -18,7 +19,6 @@ import {
 } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import {
-  MODEL_PROFILE_ENRICHMENT,
   TEMP_PROFILE_ENRICHMENT,
   MAX_TOKENS_PROFILE_ENRICHMENT,
 } from '../../../shared/constants/resume-tailoring.constants';
@@ -83,7 +83,7 @@ export class ResumeProfileEnrichmentService {
   ) {
     this.enrichmentModel = this.configService.get<string>(
       'CLAUDE_ENRICHMENT_MODEL',
-      MODEL_PROFILE_ENRICHMENT,
+      AI_MODEL_DEFAULTS.CLAUDE_ENRICHMENT_MODEL,
     );
   }
 

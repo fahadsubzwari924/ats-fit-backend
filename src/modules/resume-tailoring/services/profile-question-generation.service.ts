@@ -1,3 +1,4 @@
+import { aiModel } from '../../../shared/constants/ai-models.constants';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -16,7 +17,6 @@ import {
 import { ProfileQuestionSelectionService } from './profile-question-selection.service';
 import {
   MAX_QUESTIONS_TOTAL,
-  MODEL_PROFILE_QUESTIONS,
   TEMP_PROFILE_QUESTIONS,
   MAX_TOKENS_PROFILE_QUESTIONS,
 } from '../../../shared/constants/resume-tailoring.constants';
@@ -136,7 +136,7 @@ export class ProfileQuestionGenerationService {
       this.promptService.getProfileQuestionGenerationPrompt(bulletContexts);
 
     const response = await this.openAIService.chatCompletion({
-      model: MODEL_PROFILE_QUESTIONS,
+      model: aiModel('OPENAI_PROFILE_QUESTIONS_MODEL'),
       messages: [{ role: 'user', content: prompt }],
       response_format: {
         type: 'json_schema',
