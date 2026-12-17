@@ -5,6 +5,8 @@ export enum ResumeReplacementKind {
   ONBOARDING_UPLOAD = 'onboarding_upload',
   /** "Use a different file" during onboarding (capped, no replace quota). */
   ONBOARDING_CHANGE = 'onboarding_change',
+  /** POST /users/processed-resumes/:id/retry (capped per UTC day). */
+  READING_RETRY = 'reading_retry',
 }
 
 export enum ResumeReplacementErrorCode {

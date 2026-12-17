@@ -16,10 +16,13 @@ import { ResumeReadingProgressService } from '../../resume-tailoring/services/re
 import { ResumeReadingFailureReason } from '../../resume-tailoring/enums/resume-reading.enum';
 import { ResumeReadingMetadata } from '../../resume-tailoring/interfaces/resume-reading.interface';
 import { ResumeReadingRetryResult } from '../interfaces/onboarding-resume.interface';
+import { ResumeReadingRetryLimitService } from './resume-reading-retry-limit.service';
 
 /**
  * Retry of a read that failed for good (O2): the user's own active extract,
  * only when its queue message is FAILED. The same extract is read again.
+ * Capped at 5 retries per user per UTC day (429 with limit, remaining,
+ * resetsAt).
  */
 @Injectable()
 export class ResumeReadingRetryService {
@@ -32,6 +35,7 @@ export class ResumeReadingRetryService {
     private readonly resumeRepository: Repository<Resume>,
     private readonly readingProgress: ResumeReadingProgressService,
     private readonly resumeQueueService: ResumeQueueService,
+    private readonly retryLimit: ResumeReadingRetryLimitService,
   ) {}
 
   async retryFailedRead(
@@ -57,10 +61,20 @@ export class ResumeReadingRetryService {
     }
 
     const { queueMessage } = extract;
+    if (queueMessage.status !== QueueMessageStatus.FAILED) {
+      throw this.notFailedError();
+    }
+    const claim = await this.retryLimit.claim(userId, extract.id);
     const isRequeued = await this.readingProgress.requeueIfFailed(
       queueMessage.id,
     );
-    if (!isRequeued) throw this.notFailedError();
+    if (!isRequeued) {
+      await this.retryLimit.release(
+        claim.auditId,
+        ResumeReplacementErrorCode.RESUME_READING_NOT_FAILED,
+      );
+      throw this.notFailedError();
+    }
 
     try {
       await this.resumeQueueService.requeueResumeExtraction({
@@ -73,12 +87,20 @@ export class ResumeReadingRetryService {
       });
     } catch (error) {
       await this.restoreFailure(extract, error);
+      await this.retryLimit.release(
+        claim.auditId,
+        ERROR_CODES.RESUME_PROCESSING_START_FAILED,
+      );
       throw new InternalServerErrorException(
         'Could not start reading your resume again. Try again.',
         ERROR_CODES.RESUME_PROCESSING_START_FAILED,
       );
     }
-    return { extractId: extract.id, status: QueueMessageStatus.QUEUED };
+    return {
+      extractId: extract.id,
+      status: QueueMessageStatus.QUEUED,
+      retries: claim.retries,
+    };
   }
 
   private async findFileUrl(

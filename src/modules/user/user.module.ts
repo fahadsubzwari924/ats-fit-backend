@@ -38,6 +38,7 @@ import { OnboardingResumeService } from './services/onboarding-resume.service';
 import { OnboardingResumeReplayService } from './services/onboarding-resume-replay.service';
 import { OnboardingResumeSwapService } from './services/onboarding-resume-swap.service';
 import { ResumeReadingRetryService } from './services/resume-reading-retry.service';
+import { ResumeReadingRetryLimitService } from './services/resume-reading-retry-limit.service';
 import { ActiveResumePaperService } from './services/active-resume-paper.service';
 
 @Module({
@@ -86,6 +87,7 @@ import { ActiveResumePaperService } from './services/active-resume-paper.service
     OnboardingResumeReplayService,
     OnboardingResumeSwapService,
     ResumeReadingRetryService,
+    ResumeReadingRetryLimitService,
     ActiveResumePaperService,
   ],
   exports: [UserService],

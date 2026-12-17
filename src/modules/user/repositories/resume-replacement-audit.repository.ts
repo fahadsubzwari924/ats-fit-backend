@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, MoreThanOrEqual, Repository } from 'typeorm';
 import { ResumeReplacementAudit } from '../../../database/entities/resume-replacement-audit.entity';
 import { ResumeReplacementKind } from '../../../shared/enums/resume-replacement.enum';
 
@@ -74,6 +74,26 @@ export class ResumeReplacementAuditRepository {
       ? manager.getRepository(ResumeReplacementAudit)
       : this.repo;
     return repo.count({ where: { userId, kind, succeeded: true } });
+  }
+
+  /** Succeeded attempts of one kind since `since` (inside `manager`'s transaction if given). */
+  async countSucceededByKindSince(
+    userId: string,
+    kind: ResumeReplacementKind,
+    since: Date,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const repo = manager
+      ? manager.getRepository(ResumeReplacementAudit)
+      : this.repo;
+    return repo.count({
+      where: {
+        userId,
+        kind,
+        succeeded: true,
+        attemptedAt: MoreThanOrEqual(since),
+      },
+    });
   }
 
   async recordOutcome(

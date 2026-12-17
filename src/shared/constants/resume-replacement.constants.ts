@@ -10,6 +10,8 @@ export const RESUME_REPLACEMENT = {
   IDEMPOTENCY_HEADER: 'Idempotency-Key',
   /** "Use a different file" during onboarding; the first upload is free. */
   ONBOARDING_CHANGE_LIMIT: 3,
+  /** Retries of a failed read, per user per UTC day. */
+  READING_RETRY_DAILY_LIMIT: 5,
 } as const;
 
 /** Scheduler name of the daily job that deletes archives past retention. */

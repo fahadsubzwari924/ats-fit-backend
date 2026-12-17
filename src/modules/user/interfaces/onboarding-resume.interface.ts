@@ -50,8 +50,22 @@ export interface OnboardingResumeSwap {
   changes: OnboardingResumeChanges;
 }
 
+/** Retries of a failed read left today (UTC); `resetsAt` is ISO 8601. */
+export interface ResumeReadingRetryAllowance {
+  limit: number;
+  remaining: number;
+  resetsAt: string;
+}
+
+/** A counted retry, so a retry that never ran can be uncounted. */
+export interface ResumeReadingRetryClaim {
+  auditId: string;
+  retries: ResumeReadingRetryAllowance;
+}
+
 /** Response of POST /users/processed-resumes/:id/retry. */
 export interface ResumeReadingRetryResult {
   extractId: string;
   status: QueueMessageStatus.QUEUED;
+  retries: ResumeReadingRetryAllowance;
 }

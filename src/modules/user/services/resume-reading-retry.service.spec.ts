@@ -8,11 +8,19 @@ import { InMemoryRepository } from '../../../test-support/in-memory-repository';
 import { ResumeQueueService } from '../../resume-tailoring/services/resume-queue.service';
 import { ResumeReadingProgressService } from '../../resume-tailoring/services/resume-reading-progress.service';
 import { ResumeReadingRetryService } from './resume-reading-retry.service';
+import { ResumeReadingRetryLimitService } from './resume-reading-retry-limit.service';
 
 describe('ResumeReadingRetryService (O2)', () => {
+  const retries = {
+    limit: 5,
+    remaining: 4,
+    resetsAt: '2026-12-18T00:00:00.000Z',
+  };
   let extracts: InMemoryRepository<ExtractedResumeContent>;
   let requeueIfFailed: jest.Mock;
   let requeue: jest.Mock;
+  let claim: jest.Mock;
+  let release: jest.Mock;
   let service: ResumeReadingRetryService;
 
   const extract = (overrides: Partial<ExtractedResumeContent>) =>
@@ -47,6 +55,8 @@ describe('ResumeReadingRetryService (O2)', () => {
     ]);
     requeueIfFailed = jest.fn().mockResolvedValue(true);
     requeue = jest.fn().mockResolvedValue(undefined);
+    claim = jest.fn().mockResolvedValue({ auditId: 'audit-1', retries });
+    release = jest.fn().mockResolvedValue(undefined);
     service = new ResumeReadingRetryService(
       extracts as unknown as Repository<ExtractedResumeContent>,
       {
@@ -54,6 +64,7 @@ describe('ResumeReadingRetryService (O2)', () => {
       } as unknown as Repository<Resume>,
       { requeueIfFailed } as unknown as ResumeReadingProgressService,
       { requeueResumeExtraction: requeue } as unknown as ResumeQueueService,
+      { claim, release } as unknown as ResumeReadingRetryLimitService,
     );
   });
 
@@ -63,7 +74,10 @@ describe('ResumeReadingRetryService (O2)', () => {
     ).resolves.toEqual({
       extractId: 'extract-1',
       status: QueueMessageStatus.QUEUED,
+      retries,
     });
+    expect(claim).toHaveBeenCalledWith('user-1', 'extract-1');
+    expect(release).not.toHaveBeenCalled();
     expect(requeueIfFailed).toHaveBeenCalledWith('qm-1');
     expect(requeue).toHaveBeenCalledWith({
       queueMessageId: 'qm-1',
@@ -92,5 +106,79 @@ describe('ResumeReadingRetryService (O2)', () => {
       ResumeReplacementErrorCode.RESUME_READING_NOT_FAILED,
     ]);
     expect(requeue).not.toHaveBeenCalled();
+  });
+
+  it('a read that is not failed is refused before counting a retry', async () => {
+    extracts = new InMemoryRepository([
+      extract({
+        queueMessage: {
+          id: 'qm-1',
+          status: QueueMessageStatus.PROCESSING,
+        } as ExtractedResumeContent['queueMessage'],
+      }),
+    ]);
+    service = new ResumeReadingRetryService(
+      extracts as unknown as Repository<ExtractedResumeContent>,
+      {
+        findOne: jest.fn().mockResolvedValue({ s3Url: 'https://b/cv.pdf' }),
+      } as unknown as Repository<Resume>,
+      { requeueIfFailed } as unknown as ResumeReadingProgressService,
+      { requeueResumeExtraction: requeue } as unknown as ResumeQueueService,
+      { claim, release } as unknown as ResumeReadingRetryLimitService,
+    );
+
+    expect(
+      await statusOf(service.retryFailedRead('user-1', 'extract-1')),
+    ).toEqual([
+      HttpStatus.CONFLICT,
+      ResumeReplacementErrorCode.RESUME_READING_NOT_FAILED,
+    ]);
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it('a retry lost to a concurrent one is uncounted', async () => {
+    requeueIfFailed.mockResolvedValue(false);
+
+    await service.retryFailedRead('user-1', 'extract-1').catch(() => null);
+
+    expect(release).toHaveBeenCalledWith(
+      'audit-1',
+      ResumeReplacementErrorCode.RESUME_READING_NOT_FAILED,
+    );
+  });
+
+  it('the daily cap stops the retry before anything is re-queued', async () => {
+    claim.mockRejectedValue(new Error('429'));
+
+    await expect(
+      service.retryFailedRead('user-1', 'extract-1'),
+    ).rejects.toThrow('429');
+    expect(requeueIfFailed).not.toHaveBeenCalled();
+    expect(requeue).not.toHaveBeenCalled();
+  });
+
+  it('a retry that could not be queued is uncounted', async () => {
+    requeue.mockRejectedValue(new Error('redis down'));
+    const markFinalFailure = jest.fn().mockResolvedValue(undefined);
+    service = new ResumeReadingRetryService(
+      extracts as unknown as Repository<ExtractedResumeContent>,
+      {
+        findOne: jest.fn().mockResolvedValue({ s3Url: 'https://b/cv.pdf' }),
+      } as unknown as Repository<Resume>,
+      {
+        requeueIfFailed,
+        markFinalFailure,
+      } as unknown as ResumeReadingProgressService,
+      { requeueResumeExtraction: requeue } as unknown as ResumeQueueService,
+      { claim, release } as unknown as ResumeReadingRetryLimitService,
+    );
+
+    expect(
+      (await statusOf(service.retryFailedRead('user-1', 'extract-1')))[0],
+    ).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+    expect(release).toHaveBeenCalledWith(
+      'audit-1',
+      'ERR_RESUME_PROCESSING_START_FAILED',
+    );
   });
 });
