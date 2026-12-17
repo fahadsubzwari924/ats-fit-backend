@@ -16,7 +16,7 @@ export interface CoverLetterChecks {
   numbersFound: LetterNumberCheck[];
   /** `text` of each number the resume doesn't back. */
   numbersNotInResume: string[];
-  /** Must-haves still missing after tailoring that the letter doesn't name. */
+  /** Must-haves the resume has that the letter doesn't name. */
   keywordsNotMentioned: string[];
   /** Years of experience from the resume's role dates; null when unknown. */
   experienceYears: number | null;
@@ -36,8 +36,8 @@ export interface LetterCheckEvidence {
   /** Tailored resume text plus the original resume text. */
   resumeText: string;
   experienceYears: number | null;
-  /** Still-missing must-have keywords of the job. */
-  missingMustHaves: string[];
+  /** The job's must-haves the tailored resume has. */
+  resumeMustHaves: string[];
 }
 
 /** A role's dates as the resume states them. */

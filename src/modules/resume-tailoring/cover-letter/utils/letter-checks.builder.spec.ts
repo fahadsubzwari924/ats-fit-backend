@@ -19,7 +19,7 @@ const evidence = (
   resumeText:
     'Cut p95 latency by 40% for 2.5M users. Led a team of 6 engineers. Saved $1.2M a year. Made deploys 3x faster. 2019-03',
   experienceYears: 5.6,
-  missingMustHaves: [],
+  resumeMustHaves: [],
   ...extra,
 });
 
@@ -112,11 +112,11 @@ describe('buildLetterChecks', () => {
     expect(checks.numbersFound.map((number) => number.text)).toEqual(['40%']);
   });
 
-  it('lists still-missing must-haves the letter does not name', () => {
+  it('lists must-haves the resume has that the letter does not name', () => {
     const checks = buildLetterChecks(
       letter(['I ran services on Kubernetes and wrote Go every day.']),
       evidence({
-        missingMustHaves: ['Kubernetes (K8s)', 'Terraform', 'Go', 'terraform'],
+        resumeMustHaves: ['Kubernetes (K8s)', 'Terraform', 'Go', 'terraform'],
       }),
     );
     expect(checks.keywordsNotMentioned).toEqual(['Terraform']);
@@ -125,7 +125,7 @@ describe('buildLetterChecks', () => {
   it('matches keywords as whole words (Go is not in "good")', () => {
     const checks = buildLetterChecks(
       letter(['A good fit, with C++ and Node.js.']),
-      evidence({ missingMustHaves: ['Go', 'C++', 'Node.js', 'C'] }),
+      evidence({ resumeMustHaves: ['Go', 'C++', 'Node.js', 'C'] }),
     );
     expect(checks.keywordsNotMentioned).toEqual(['Go', 'C']);
   });

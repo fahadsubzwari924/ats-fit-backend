@@ -57,7 +57,8 @@ function uniqueKeywords(keywords: string[]): string[] {
 /**
  * L3: every number in the letter's opening, body and closing, checked
  * against the tailored + original resume text; durations against the years
- * worked; and the still-missing must-haves the letter doesn't name.
+ * worked; and the job's must-haves the resume has but the letter doesn't
+ * name (never skills the resume lacks).
  */
 export function buildLetterChecks(
   letter: CoverLetterContent,
@@ -81,7 +82,7 @@ export function buildLetterChecks(
     numbersNotInResume: numbersFound
       .filter((number) => !number.inResume)
       .map((number) => number.text),
-    keywordsNotMentioned: uniqueKeywords(evidence.missingMustHaves).filter(
+    keywordsNotMentioned: uniqueKeywords(evidence.resumeMustHaves).filter(
       (keyword) => !mentionsKeyword(prose, keyword),
     ),
     experienceYears: evidence.experienceYears,
