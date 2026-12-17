@@ -19,6 +19,9 @@ import {
 export type { RateLimitResult, FormattedFeatureUsage, UserUsageStats };
 
 /** Billing period boundaries surfaced from an active UserSubscription. */
+/** Serialises usage writes for one key until the transaction ends. */
+const USAGE_LOCK_SQL = 'SELECT pg_advisory_xact_lock(hashtext($1))';
+
 export interface SubscriptionPeriod {
   starts_at: Date;
   ends_at: Date;
@@ -107,43 +110,47 @@ export class RateLimitService {
     const currentMonth = now.getMonth() + 1;
     const currentYear = now.getFullYear();
 
-    // Find existing usage record
-    let usageRecord = await this.usageTrackingRepository.findOne({
-      where: this.buildUsageQuery(
-        userContext,
-        featureType,
-        currentMonth,
-        currentYear,
-      ) as Partial<UsageTracking>,
-    });
-
-    if (usageRecord) {
-      // Update existing record
-      usageRecord.usage_count += 1;
-      usageRecord.last_used_at = now;
-    } else {
-      // Create new record
-      usageRecord = this.usageTrackingRepository.create({
-        user_id: userContext.userId,
-        ip_address: userContext.ipAddress,
-        feature_type: featureType,
-        month: currentMonth,
-        year: currentYear,
-        usage_count: 1,
-        last_used_at: now,
-      });
-    }
-
-    await this.usageTrackingRepository.save(usageRecord);
-
-    // Update cache
-    const cacheKey = this.buildCacheKey(
+    const lockKey = this.buildCacheKey(
       userContext,
       featureType,
       currentMonth,
       currentYear,
     );
-    this.cache.set(cacheKey, {
+    // Read-then-write under a per-user/feature/month lock: jobs of one run
+    // finish at the same moment, and without it they lost counts or each
+    // created their own row (credits then showed 1 of 3).
+    const usageRecord = await this.usageTrackingRepository.manager.transaction(
+      async (manager) => {
+        await manager.query(USAGE_LOCK_SQL, [lockKey]);
+        const repository = manager.getRepository(UsageTracking);
+        const existing = await repository.findOne({
+          where: this.buildUsageQuery(
+            userContext,
+            featureType,
+            currentMonth,
+            currentYear,
+          ) as Partial<UsageTracking>,
+        });
+        if (existing) {
+          existing.usage_count += 1;
+          existing.last_used_at = now;
+          return repository.save(existing);
+        }
+        return repository.save(
+          repository.create({
+            user_id: userContext.userId,
+            ip_address: userContext.ipAddress,
+            feature_type: featureType,
+            month: currentMonth,
+            year: currentYear,
+            usage_count: 1,
+            last_used_at: now,
+          }),
+        );
+      },
+    );
+
+    this.cache.set(lockKey, {
       usage: usageRecord.usage_count,
       lastUpdated: Date.now(),
     });
