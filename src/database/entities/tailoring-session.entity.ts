@@ -48,8 +48,17 @@ export class TailoringQuestion {
   @Column({ name: 'user_response', type: 'text', nullable: true })
   userResponse: string;
 
+  /** Answered with text. A skip is not an answer (`isSkipped`). */
   @Column({ name: 'is_answered', type: 'boolean', default: false })
   isAnswered: boolean;
+
+  /** The user chose to skip: not answered, still on the to-do list (O7). */
+  @Column({ name: 'is_skipped', type: 'boolean', default: false })
+  isSkipped: boolean;
+
+  /** Short sample answer for the input placeholder (O7); null before O7. */
+  @Column({ name: 'example_answer', type: 'text', nullable: true })
+  exampleAnswer: string | null;
 
   @Column({ name: 'order_index', type: 'int' })
   orderIndex: number;

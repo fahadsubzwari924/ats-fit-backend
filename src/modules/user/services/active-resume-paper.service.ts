@@ -89,7 +89,7 @@ export class ActiveResumePaperService {
     ]);
     return toResumePaper(
       reading,
-      extract.structuredContent,
+      extract,
       questions,
       enrichedProfile,
       this.toEnrichment(enrichmentJob, enrichedProfile),

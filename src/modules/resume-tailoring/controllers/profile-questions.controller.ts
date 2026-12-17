@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Post,
   Req,
   UseGuards,
@@ -19,7 +21,13 @@ import { AnswerProfileQuestionDto } from '../dtos/answer-profile-question.dto';
 import { ProfileQuestionResponseDto } from '../dtos/profile-question-response.dto';
 import { ResumeQueueService } from '../services/resume-queue.service';
 import { ProfileQuestionsService } from '../services/profile-questions.service';
-import { ProfileQuestionAnswerResult } from '../interfaces/active-profile-questions.interface';
+import { SaveProfileAnswersDto } from '../dtos/save-profile-answers.dto';
+import { ProfileQuestionsRegenerationService } from '../services/profile-questions-regeneration.service';
+import {
+  ProfileAnswersSaveResult,
+  ProfileQuestionAnswerResult,
+} from '../interfaces/active-profile-questions.interface';
+import { ProfileQuestionsRegenerateResult } from '../interfaces/profile-questions-regeneration.interface';
 import { ForbiddenException } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 
@@ -33,6 +41,7 @@ export class ProfileQuestionsController {
   constructor(
     private readonly profileQuestionsService: ProfileQuestionsService,
     private readonly resumeQueueService: ResumeQueueService,
+    private readonly regenerationService: ProfileQuestionsRegenerationService,
   ) {}
 
   @Get()
@@ -76,6 +85,52 @@ export class ProfileQuestionsController {
     }
 
     return this.profileQuestionsService.answerQuestion(userId, dto);
+  }
+
+  @Post('answers')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Save several profile answers at once (O6)',
+    description:
+      'One transaction; every questionId must belong to the active resume (404 lists unknown ids, nothing saved). Per answer: text = answered, skip: true (or response: null) = skipped (not an answer, stays on the to-do list), empty = cleared. One rewrite is queued when complete is true or every question is answered. Returns the counts, questionsStatus and all questions after the save.',
+  })
+  @ApiResponse({ status: 200, description: 'Answers saved' })
+  @ApiResponse({ status: 404, description: 'Unknown question id(s)' })
+  async saveAnswers(
+    @Req() request: RequestWithUserContext,
+    @Body() dto: SaveProfileAnswersDto,
+  ): Promise<ProfileAnswersSaveResult> {
+    const userId = request?.userContext?.userId;
+    if (!userId) {
+      throw new ForbiddenException(
+        'Authentication required',
+        ERROR_CODES.AUTH_REQUIRED,
+      );
+    }
+
+    return this.profileQuestionsService.saveAnswers(userId, dto);
+  }
+
+  @Post('regenerate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Make the questions again after generation failed (O7)',
+    description:
+      'Only when questionsStatus is failed (409 ERR_PROFILE_QUESTIONS_NOT_FAILED otherwise). No credit used. At most 3 per UTC day (429 with details {limit, remaining, resetsAt}). 502 ERR_QUESTION_GENERATION_FAILED when it fails again (counted).',
+  })
+  @ApiResponse({ status: 200, description: 'Questions made' })
+  async regenerate(
+    @Req() request: RequestWithUserContext,
+  ): Promise<ProfileQuestionsRegenerateResult> {
+    const userId = request?.userContext?.userId;
+    if (!userId) {
+      throw new ForbiddenException(
+        'Authentication required',
+        ERROR_CODES.AUTH_REQUIRED,
+      );
+    }
+
+    return this.regenerationService.regenerate(userId);
   }
 
   @Post('complete')

@@ -12,6 +12,7 @@ import { User } from './user.entity';
 import { QueueMessage } from './queue-message.entity';
 import { Resume } from './resume.entity';
 import { TailoredContent } from '../../modules/resume-tailoring/interfaces/resume-extracted-keywords.interface';
+import { ProfileQuestionsStatus } from '../../modules/resume-tailoring/enums/profile-questions-status.enum';
 
 /**
  * Business entity for successfully processed resume content
@@ -69,6 +70,15 @@ export class ExtractedResumeContent {
     default: null,
   })
   archivedAt!: Date | null;
+
+  /** Outcome of question generation (O7); null while reading or unknown. */
+  @Column({
+    name: 'questions_status',
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+  })
+  questionsStatus!: ProfileQuestionsStatus | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

@@ -68,17 +68,20 @@ export class ResumeProfileEnrichmentProcessor implements OnModuleInit {
 
       const processingDuration = Date.now() - startTime;
 
+      // null: the resume was replaced during the AI call, nothing was saved (R3).
       await this.updateQueueMessageStatus(
         queueMessageId,
         QueueMessageStatus.COMPLETED,
         {
           processingDurationMs: processingDuration,
-          result: {
-            success: true,
-            enrichedProfileId: enrichedProfile.id,
-            profileCompleteness: enrichedProfile.profileCompleteness,
-            version: enrichedProfile.version,
-          },
+          result: enrichedProfile
+            ? {
+                success: true,
+                enrichedProfileId: enrichedProfile.id,
+                profileCompleteness: enrichedProfile.profileCompleteness,
+                version: enrichedProfile.version,
+              }
+            : { success: false, superseded: true },
         },
       );
       await job.progress(100);
@@ -87,7 +90,7 @@ export class ResumeProfileEnrichmentProcessor implements OnModuleInit {
         `Successfully enriched profile for user ${userId} in ${processingDuration}ms`,
         {
           queueMessageId,
-          enrichedProfileId: enrichedProfile.id,
+          enrichedProfileId: enrichedProfile?.id ?? null,
           processingDurationMs: processingDuration,
         },
       );

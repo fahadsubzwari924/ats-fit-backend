@@ -31,8 +31,18 @@ export class ProfileQuestionResponseDto {
   @ApiPropertyOptional({ nullable: true })
   userResponse: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Answered with text (a skip is not an answer)' })
   isAnswered: boolean;
+
+  @ApiProperty({ description: 'Skipped: still on the to-do list' })
+  isSkipped: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Sample answer for the input placeholder',
+    example: 'e.g. from 4 minutes to 20 seconds',
+  })
+  exampleAnswer: string | null;
 
   @ApiProperty()
   orderIndex: number;
@@ -52,6 +62,8 @@ export class ProfileQuestionResponseDto {
     this.questionCategory = question.questionCategory;
     this.userResponse = question.userResponse ?? null;
     this.isAnswered = question.isAnswered;
+    this.isSkipped = question.isSkipped ?? false;
+    this.exampleAnswer = question.exampleAnswer ?? null;
     this.orderIndex = question.orderIndex;
     this.companyName = experience?.company ?? null;
     this.jobTitle = experience?.position ?? null;

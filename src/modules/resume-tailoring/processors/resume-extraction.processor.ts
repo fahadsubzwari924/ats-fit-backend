@@ -7,6 +7,8 @@ import { ExtractedResumeContent } from '../../../database/entities/extracted-res
 import { ProfileQuestionGenerationService } from '../services/profile-question-generation.service';
 import { ResumeExtractionJobData } from '../interfaces/resume-extraction.interface';
 import { TailoredContent } from '../interfaces/resume-extracted-keywords.interface';
+import { ProfileQuestionGenerationOutcome } from '../interfaces/profile-question.interface';
+import { ProfileQuestionsStatus } from '../enums/profile-questions-status.enum';
 import { isFinalBullAttempt } from '../../../shared/utils/bull-attempt.util';
 import { ResumeReadingProgressService } from '../services/resume-reading-progress.service';
 import { ResumeTextReaderService } from '../services/resume-text-reader.service';
@@ -25,7 +27,9 @@ const errorText = (error: unknown): string =>
  * `extract_resume_content`) through named stages (O3):
  * reading_file → finding_roles → spotting_lines → done.
  * The text and structure are saved as soon as they exist; questions follow.
- * A job whose extract was replaced or removed stops without writing (O2).
+ * A job whose extract was replaced or removed stops without writing (O2,
+ * R3): checked before reading, and every write (text + structure,
+ * questions) is conditional on the extract still being active.
  */
 @Processor('resume_processing')
 export class ResumeExtractionProcessor {
@@ -70,13 +74,15 @@ export class ResumeExtractionProcessor {
 
       const structuredContent =
         await this.textReader.readStructure(extractedText);
-      if (!(await this.isStillActive(resumeId, userId))) {
-        return this.stopSuperseded(queueMessageId, resumeId);
-      }
-      await this.extractedResumeRepository.update(
-        { id: resumeId, userId },
+      // Conditional write (R3): a replace that archived the extract while it
+      // was being read leaves 0 rows to update, and the job stops.
+      const saved = await this.extractedResumeRepository.update(
+        { id: resumeId, userId, isActive: true },
         { extractedText, structuredContent },
       );
+      if (!saved.affected) {
+        return this.stopSuperseded(queueMessageId, resumeId);
+      }
       await this.ownerName.fillMissingName(
         userId,
         structuredContent?.contactInfo?.name,
@@ -87,11 +93,14 @@ export class ResumeExtractionProcessor {
         ResumeReadingStage.SPOTTING_LINES,
       );
 
-      const questionsTotal = await this.generateQuestions(
+      const questions = await this.generateQuestions(
         userId,
         resumeId,
         structuredContent,
       );
+      if (questions.isSuperseded) {
+        return this.stopSuperseded(queueMessageId, resumeId);
+      }
       await this.readingProgress.markCompleted(
         queueMessageId,
         timeline,
@@ -101,7 +110,8 @@ export class ResumeExtractionProcessor {
           resumeId,
           extractedContentSize: extractedText.length,
           hasStructuredContent: Object.keys(structuredContent ?? {}).length > 0,
-          questionsTotal,
+          questionsTotal: questions.questionsTotal,
+          questionsStatus: questions.status,
         },
       );
       this.logger.log(
@@ -180,23 +190,36 @@ export class ResumeExtractionProcessor {
     }
   }
 
-  /** Question generation never fails the read: 0 questions on error. */
+  /**
+   * Question generation never fails the read: an error is recorded as
+   * `questionsStatus: failed` (O7) and can be retried with regenerate.
+   */
   private async generateQuestions(
     userId: string,
     extractId: string,
     structuredContent: TailoredContent,
-  ): Promise<number> {
+  ): Promise<ProfileQuestionGenerationOutcome> {
     try {
-      return await this.profileQuestionGenerationService.generateAndSaveProfileQuestions(
+      return await this.profileQuestionGenerationService.generateForExtract(
         userId,
         extractId,
         structuredContent,
       );
     } catch (error) {
       this.logger.error(
-        `Question generation failed for extract ${extractId}: ${errorText(error)}`,
+        `Saving questions failed for extract ${extractId}: ${errorText(error)}`,
       );
-      return 0;
+      await this.extractedResumeRepository
+        .update(
+          { id: extractId, userId, isActive: true },
+          { questionsStatus: ProfileQuestionsStatus.FAILED },
+        )
+        .catch(() => undefined);
+      return {
+        status: ProfileQuestionsStatus.FAILED,
+        questionsTotal: 0,
+        isSuperseded: false,
+      };
     }
   }
 }

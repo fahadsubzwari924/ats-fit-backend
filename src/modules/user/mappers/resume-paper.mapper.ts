@@ -66,12 +66,12 @@ export function countQuestions(
   const withAnswer = questions.filter(
     (q) => q.isAnswered && !!q.userResponse?.trim(),
   ).length;
-  const answeredOrSkipped = questions.filter((q) => q.isAnswered).length;
+  const skipped = questions.filter((q) => q.isSkipped).length;
   return {
     total: questions.length,
     withAnswer,
-    skipped: answeredOrSkipped - withAnswer,
-    unanswered: questions.length - answeredOrSkipped,
+    skipped,
+    unanswered: questions.length - withAnswer - skipped,
   };
 }
 
@@ -92,11 +92,12 @@ export function flattenSkills(skills: Skills | undefined): string[] {
 /** The filled-in paper of a finished read. */
 export function toResumePaper(
   reading: ResumePaperReading,
-  content: TailoredContent,
+  extract: ExtractedResumeContent,
   questions: TailoringQuestion[],
   enrichedProfile: EnrichedResumeProfile | null,
   enrichment: ResumePaperEnrichment,
 ): ResumePaper {
+  const content: TailoredContent = extract.structuredContent;
   return {
     ...reading,
     contact: toPaperContact(content.contactInfo, content.title),
@@ -113,6 +114,7 @@ export function toResumePaper(
     education: content.education ?? [],
     certifications: content.certifications ?? [],
     questions: countQuestions(questions),
+    questionsStatus: extract.questionsStatus ?? null,
     enrichment,
   };
 }

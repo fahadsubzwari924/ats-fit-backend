@@ -60,6 +60,7 @@ function toBullet(
     text,
     questionId: question?.id ?? null,
     answered: question?.isAnswered ?? false,
+    skipped: question?.isSkipped ?? false,
     answerText,
     enrichedText: answerText ? (rewrites.get(text) ?? null) : null,
   };

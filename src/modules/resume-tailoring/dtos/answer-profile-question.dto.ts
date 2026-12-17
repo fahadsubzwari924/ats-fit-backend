@@ -10,7 +10,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 /**
  * DTO for saving a single profile question answer (auto-save on blur).
  * - response: non-empty string = answered
- * - response: null = user skipped (resolved; no facts added; not shown as pending again)
+ * - response: null = user skipped (not an answer; no facts added; stays on the to-do list)
  * - response: "" or omitted = treat as not answered (clears any previous text)
  */
 export class AnswerProfileQuestionDto {

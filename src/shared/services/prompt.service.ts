@@ -889,13 +889,17 @@ ${bulletsFormatted}
 - Use categories: metrics | impact | scope | technology | outcome.
 - Keep questions conversational and easy to answer.
 - Do not invent or assume; ask for what the candidate would know.
+- For each question also write "exampleAnswer": a short, concrete sample of the kind of answer you want, shown greyed out in the answer box.
+  - Start with "e.g. " and keep it under 12 words, e.g. "e.g. from 4 minutes to 20 seconds" or "e.g. a team of 6, about 40k users".
+  - Make it fit the bullet's work, but it is only an illustration: never present it as the candidate's real figure, and never copy a number from the bullet.
 
 **RESPONSE FORMAT (JSON only):**
 {
   "questions": [
     {
       "questionText": "One clear question for the candidate",
-      "questionCategory": "metrics"
+      "questionCategory": "metrics",
+      "exampleAnswer": "e.g. from 4 minutes to 20 seconds"
     }
   ]
 }
