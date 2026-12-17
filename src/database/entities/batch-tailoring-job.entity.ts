@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { BatchTailoringRun } from './batch-tailoring-run.entity';
 import { ResumeGeneration } from './resume-generations.entity';
+import { JobApplication } from './job-application.entity';
 
 export type BatchJobState =
   | 'queued'
@@ -54,6 +55,17 @@ export class BatchTailoringJob {
   @ManyToOne(() => ResumeGeneration, { nullable: true })
   @JoinColumn({ name: 'resume_generation_id' })
   resume_generation: ResumeGeneration | null;
+
+  /** Job (job_applications row) this tailoring attaches to, if any. */
+  @Column({ type: 'uuid', nullable: true })
+  job_application_id: string | null;
+
+  @ManyToOne(() => JobApplication, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'job_application_id',
+    foreignKeyConstraintName: 'FK_batch_tailoring_jobs_job_application_id',
+  })
+  job_application: JobApplication | null;
 
   @Column({ type: 'text', nullable: true })
   error_message: string | null;

@@ -27,6 +27,8 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
 import { JOB_APPLICATION_FIELD_CONFIG } from './config/field-selection.config';
 import { resolveAppliedAtOnCreate } from './utils/resolve-applied-at-on-create';
 import { resolveAppliedAtOnStatusChange } from './utils/resolve-applied-at-on-status-change';
+import { assertJobDescriptionEditable } from './utils/assert-job-description-editable';
+import { CustomHttpException } from '../../shared/exceptions/custom-http-exceptions';
 import { appendStatusHistoryIfChanged } from './services/job-application-status-history.helper';
 import type { IJobApplicationStatusHistoryEntry } from './interfaces/job-application-status-history.interface';
 import type { ITrackTailoringApplication } from './interfaces/track-tailoring-application.interface';
@@ -326,6 +328,10 @@ export class JobApplicationService {
     try {
       this.logger.log(`Updating job application with ID: ${id}`);
       const application = await this.getJobApplicationById(id, userContext);
+      assertJobDescriptionEditable(
+        application.job_description,
+        data.job_description,
+      );
 
       const nextStatusHistory = appendStatusHistoryIfChanged(
         application,
@@ -374,7 +380,8 @@ export class JobApplicationService {
     } catch (error) {
       if (
         error instanceof NotFoundException ||
-        error instanceof ForbiddenException
+        error instanceof ForbiddenException ||
+        error instanceof CustomHttpException
       ) {
         throw error;
       }
@@ -512,7 +519,7 @@ export class JobApplicationService {
     );
 
     try {
-      return await this.createJobApplication({
+      const trackedApplication = await this.createJobApplication({
         user_id: input.userId,
         company_name: input.companyName,
         job_position: input.jobPosition,
@@ -521,6 +528,11 @@ export class JobApplicationService {
         status: ApplicationStatus.WISHLIST,
         resume_generation_id: input.resumeGenerationId,
       });
+      await this.resumeGenerationRepository.update(
+        { id: input.resumeGenerationId, user_id: input.userId },
+        { job_application_id: trackedApplication.id },
+      );
+      return trackedApplication;
     } catch (error) {
       if (this.isUniqueResumeGenerationConflict(error)) {
         this.logger.log(

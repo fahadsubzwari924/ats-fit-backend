@@ -217,6 +217,7 @@ export class ResumeTailoringController {
           userContext: resumeUserContext,
           resumeFile,
           acknowledgeLowFit: generateResumeDto.acknowledgeLowFit ?? false,
+          jobApplicationId: generateResumeDto.jobApplicationId,
         });
 
       if (result.kind === 'low_fit_warning') {

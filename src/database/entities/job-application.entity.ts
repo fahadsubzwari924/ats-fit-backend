@@ -23,6 +23,7 @@ import type { IJobApplicationAttachment } from '../../modules/job-application/in
 import type { IJobApplicationStatusHistoryEntry } from '../../modules/job-application/interfaces/job-application-status-history.interface';
 import type { IJobApplicationCompensationOffer } from '../../modules/job-application/interfaces/job-application-compensation-offer.interface';
 import { decimalToNumberTransformer } from '../../shared/utils/decimal-numeric.transformer';
+import type { JobRelevanceResult } from '../../modules/job-relevance/interfaces/job-relevance.interface';
 
 export enum ApplicationStatus {
   WISHLIST = 'wishlist',
@@ -41,6 +42,7 @@ export enum ApplicationStatus {
 export enum ApplicationSource {
   DIRECT_APPLY = 'direct_apply',
   TAILORED_RESUME = 'tailored_resume',
+  JOB_PAGE = 'job_page',
 }
 
 @Entity({ name: 'job_applications' })
@@ -166,6 +168,16 @@ export class JobApplication {
 
   @Column({ type: 'text', nullable: true })
   resume_content: string;
+
+  // ── Fit check (saved when the job is created or re-checked) ──
+  @Column({ type: 'jsonb', nullable: true })
+  fit_result: JobRelevanceResult | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  fit_checked_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  archived_at: Date | null;
 
   // ── Contacts ─────────────────────────────────────────────────
   @Column({ type: 'varchar', length: 200, nullable: true })

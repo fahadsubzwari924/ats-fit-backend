@@ -39,7 +39,7 @@ import { ResumeContentService } from './resume-content.service';
 import { ResumeReplacementErrorCode } from '../../../shared/enums/resume-replacement.enum';
 import { KeywordMatchScoringService } from './keyword-match-scoring.service';
 import { MatchScoreClassifierService } from './match-score-classifier.service';
-import { JobApplicationService } from '../../job-application/job-application.service';
+import { JobTailoringLinkService } from '../../job-application/services/job-tailoring-link.service';
 
 /**
  * Resume Generation Orchestrator Service
@@ -133,7 +133,7 @@ export class ResumeGenerationOrchestratorService {
     private readonly resumeGenerationRepository: Repository<ResumeGeneration>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
-    private readonly jobApplications: JobApplicationService,
+    private readonly jobTailoringLink: JobTailoringLinkService,
   ) {}
 
   /**
@@ -145,6 +145,14 @@ export class ResumeGenerationOrchestratorService {
     this.logger.log(
       `Starting resume generation for ${input.jobPosition} at ${input.companyName}`,
     );
+
+    if (input.jobApplicationId) {
+      // 404 before any work or credit is spent when the job is not the caller's.
+      await this.jobTailoringLink.assertOwnedJob(
+        input.jobApplicationId,
+        input.userContext?.userId,
+      );
+    }
 
     const abortController = new AbortController();
 
@@ -401,17 +409,20 @@ export class ResumeGenerationOrchestratorService {
         ),
     );
 
-    // Auto-track this generation as a job_application. Idempotent — the DB
-    // partial unique index on `resume_generation_id` guarantees one row even
-    // under retry. Failures are logged but never fail the user-facing pdf
+    // Link this generation to its job. With `jobApplicationId` it attaches
+    // to that job (latest generation + "tailored" history note); without it,
+    // it is auto-tracked as a new saved job. Idempotent — the DB partial
+    // unique index on `resume_generation_id` guarantees one row even under
+    // retry. Failures are logged but never fail the user-facing pdf
     // delivery; the resume has already been generated and persisted.
     try {
-      await this.jobApplications.trackTailoringApplication({
+      await this.jobTailoringLink.recordTailoredGeneration({
         userId: input.userContext.userId,
         resumeGenerationId: savedGeneration.id,
         companyName: input.companyName,
         jobPosition: input.jobPosition,
         jobDescription: input.jobDescription,
+        jobApplicationId: input.jobApplicationId,
       });
     } catch (trackError) {
       this.logger.error(

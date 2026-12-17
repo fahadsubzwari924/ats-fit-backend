@@ -18,7 +18,7 @@ describe('JobApplicationService (create paths)', () => {
 
   let service: JobApplicationService;
   let jobApplicationRepository: { create: jest.Mock; save: jest.Mock };
-  let resumeGenerationRepository: { findOne: jest.Mock };
+  let resumeGenerationRepository: { findOne: jest.Mock; update: jest.Mock };
 
   beforeEach(async () => {
     jobApplicationRepository = {
@@ -28,6 +28,7 @@ describe('JobApplicationService (create paths)', () => {
       ),
     };
     resumeGenerationRepository = {
+      update: jest.fn(() => Promise.resolve({ affected: 1 })),
       findOne: jest.fn(
         ({ where }: { where: { id: string; user_id?: string } }) =>
           Promise.resolve(
@@ -85,6 +86,15 @@ describe('JobApplicationService (create paths)', () => {
         }),
       );
       expect(tracked?.applied_at ?? null).toBeNull();
+    });
+
+    it('links the generation to the job it created', async () => {
+      await service.trackTailoringApplication(trackInput);
+
+      expect(resumeGenerationRepository.update).toHaveBeenCalledWith(
+        { id: resumeGenerationId, user_id: userId },
+        { job_application_id: 'ja-1' },
+      );
     });
 
     it('records the initial status history entry as wishlist', async () => {

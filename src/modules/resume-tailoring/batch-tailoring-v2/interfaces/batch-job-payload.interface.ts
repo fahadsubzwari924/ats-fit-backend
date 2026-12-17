@@ -21,4 +21,6 @@ export interface BatchJobPayloadV2 {
    * gate, so the per-job gate must defer.
    */
   acknowledgeLowFit?: boolean;
+  /** Job (job_applications row) the generated resume attaches to. */
+  jobApplicationId?: string;
 }

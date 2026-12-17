@@ -17,6 +17,11 @@ export interface ResumeGenerationInput {
   userContext: UserContext;
   resumeFile?: Express.Multer.File;
   acknowledgeLowFit?: boolean;
+  /**
+   * The job (job_applications row) this tailoring is for. Ownership is
+   * checked before the run; the generation attaches to that job.
+   */
+  jobApplicationId?: string;
 }
 
 /**
