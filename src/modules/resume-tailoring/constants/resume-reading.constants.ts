@@ -1,3 +1,4 @@
+import { JobOptions } from 'bull';
 import { ResumeReadingStage } from '../enums/resume-reading.enum';
 
 /** The stages shown as steps, in order (`done` is the end state, not a step). */
@@ -19,3 +20,11 @@ export const SUPERSEDED_READING_DETAILS =
 
 /** Longest name copied from a resume into `users.full_name` (varchar 255). */
 export const MAX_NAME_FROM_RESUME_LENGTH = 120;
+
+/** Bull options of every resume extraction job (first read and retries). */
+export const RESUME_EXTRACTION_JOB_OPTIONS: JobOptions = {
+  priority: 1,
+  delay: 0,
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 2000 },
+};

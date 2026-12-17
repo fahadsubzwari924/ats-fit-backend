@@ -1,6 +1,10 @@
 export enum ResumeReplacementKind {
   REPLACEMENT = 'replacement',
   RESTORE = 'restore',
+  /** First file uploaded through POST /users/onboarding/resume. */
+  ONBOARDING_UPLOAD = 'onboarding_upload',
+  /** "Use a different file" during onboarding (capped, no replace quota). */
+  ONBOARDING_CHANGE = 'onboarding_change',
 }
 
 export enum ResumeReplacementErrorCode {
@@ -18,6 +22,9 @@ export enum ResumeReplacementErrorCode {
   RESTORE_TARGET_ALREADY_ACTIVE = 'RESTORE_TARGET_ALREADY_ACTIVE',
   REPLACEMENT_TX_FAILED = 'REPLACEMENT_TX_FAILED',
   IDEMPOTENT_REPLAY = 'IDEMPOTENT_REPLAY',
+  ONBOARDING_ALREADY_COMPLETED = 'ONBOARDING_ALREADY_COMPLETED',
+  ONBOARDING_RESUME_CHANGE_LIMIT_REACHED = 'ONBOARDING_RESUME_CHANGE_LIMIT_REACHED',
+  RESUME_READING_NOT_FAILED = 'RESUME_READING_NOT_FAILED',
 }
 
 export enum ResumeReplacementFailureStage {

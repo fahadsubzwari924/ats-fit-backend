@@ -111,9 +111,13 @@ export class ResumeReadingProgressService {
     );
   }
 
-  /** Back to QUEUED for a manual retry, with stages and reason cleared. */
-  async markRequeued(queueMessageId: string): Promise<void> {
-    await this.write(
+  /**
+   * Back to QUEUED for a manual retry, stages and reason cleared. Only a
+   * FAILED message moves, so two retries at once queue one job: returns
+   * false when the message was not failed.
+   */
+  async requeueIfFailed(queueMessageId: string): Promise<boolean> {
+    const affected = await this.write(
       queueMessageId,
       {
         status: QueueMessageStatus.QUEUED,
@@ -129,7 +133,10 @@ export class ResumeReadingProgressService {
         stageTimeline: {},
         failureReason: null,
       },
+      false,
+      QueueMessageStatus.FAILED,
     );
+    return affected > 0;
   }
 
   private stageMetadata(
@@ -150,8 +157,9 @@ export class ResumeReadingProgressService {
     columns: Partial<QueueMessage>,
     metadata: ResumeReadingMetadata,
     countsAttempt = false,
-  ): Promise<void> {
-    await this.queueMessageRepository
+    onlyFromStatus?: QueueMessageStatus,
+  ): Promise<number> {
+    const update = this.queueMessageRepository
       .createQueryBuilder()
       .update(QueueMessage)
       .set({
@@ -161,10 +169,14 @@ export class ResumeReadingProgressService {
         ...(countsAttempt && { attempts: () => 'attempts + 1' }),
       })
       .setParameter('readingMetadata', JSON.stringify(metadata))
-      .where('id = :id', { id: queueMessageId })
-      .execute();
+      .where('id = :id', { id: queueMessageId });
+    if (onlyFromStatus) {
+      update.andWhere('status = :fromStatus', { fromStatus: onlyFromStatus });
+    }
+    const outcome = await update.execute();
     this.logger.debug(
       `Queue message ${queueMessageId}: ${columns.status ?? metadata.stage ?? 'metadata'}`,
     );
+    return outcome.affected ?? 0;
   }
 }

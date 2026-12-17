@@ -33,6 +33,11 @@ import { OnboardingController } from './controllers/onboarding.controller';
 import { OnboardingProgressService } from './services/onboarding-progress.service';
 import { AccountProfileController } from './controllers/account-profile.controller';
 import { AccountProfileService } from './services/account-profile.service';
+import { ResumeReadingController } from './controllers/resume-reading.controller';
+import { OnboardingResumeService } from './services/onboarding-resume.service';
+import { OnboardingResumeReplayService } from './services/onboarding-resume-replay.service';
+import { ResumeReadingRetryService } from './services/resume-reading-retry.service';
+import { ActiveResumePaperService } from './services/active-resume-paper.service';
 
 @Module({
   imports: [
@@ -58,6 +63,7 @@ import { AccountProfileService } from './services/account-profile.service';
     ActiveResumeController,
     OnboardingController,
     AccountProfileController,
+    ResumeReadingController,
   ],
   providers: [
     UserService,
@@ -75,6 +81,10 @@ import { AccountProfileService } from './services/account-profile.service';
     ResumeFileRepository,
     OnboardingProgressService,
     AccountProfileService,
+    OnboardingResumeService,
+    OnboardingResumeReplayService,
+    ResumeReadingRetryService,
+    ActiveResumePaperService,
   ],
   exports: [UserService],
 })
