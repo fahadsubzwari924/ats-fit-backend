@@ -1,0 +1,54 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { MoreThanOrEqual, Repository } from 'typeorm';
+import { ExtractedResumeContent } from '../../../database/entities/extracted-resume-content.entity';
+import { Resume } from '../../../database/entities/resume.entity';
+import { StoredResumeFileRef } from '../interfaces/resume-download.interface';
+
+const FILE_COLUMNS: (keyof Resume)[] = ['id', 'fileName', 's3Url'];
+
+/** Finds the stored files of a user's resumes (always scoped to the user). */
+@Injectable()
+export class ResumeFileRepository {
+  constructor(
+    @InjectRepository(ExtractedResumeContent)
+    private readonly extractRepo: Repository<ExtractedResumeContent>,
+    @InjectRepository(Resume)
+    private readonly resumeRepo: Repository<Resume>,
+  ) {}
+
+  findActiveFile(userId: string): Promise<StoredResumeFileRef | null> {
+    return this.resumeRepo.findOne({
+      select: FILE_COLUMNS,
+      where: { user: { id: userId }, isActive: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  /** An archived extract of the user not yet past retention (id and file link only). */
+  findArchivedExtract(
+    userId: string,
+    extractId: string,
+    archivedSince: Date,
+  ): Promise<Pick<ExtractedResumeContent, 'id' | 'resumeId'> | null> {
+    return this.extractRepo.findOne({
+      select: ['id', 'resumeId'],
+      where: {
+        id: extractId,
+        userId,
+        isActive: false,
+        archivedAt: MoreThanOrEqual(archivedSince),
+      },
+    });
+  }
+
+  findFile(
+    userId: string,
+    resumeId: string,
+  ): Promise<StoredResumeFileRef | null> {
+    return this.resumeRepo.findOne({
+      select: FILE_COLUMNS,
+      where: { id: resumeId, user: { id: userId } },
+    });
+  }
+}

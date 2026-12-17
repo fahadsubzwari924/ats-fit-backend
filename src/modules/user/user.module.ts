@@ -12,6 +12,9 @@ import { UserController } from './user.controller';
 import { PastResumesController } from './controllers/past-resumes.controller';
 import { PastResumesService } from './services/past-resumes.service';
 import { PastResumeRepository } from './repositories/past-resume.repository';
+import { ActiveResumeController } from './controllers/active-resume.controller';
+import { ResumeDownloadService } from './services/resume-download.service';
+import { ResumeFileRepository } from './repositories/resume-file.repository';
 import { ResumeContentService } from '../resume-tailoring/services/resume-content.service';
 import { ResumeTailoringModule } from '../resume-tailoring/resume-tailoring.module';
 import { AuthModule } from '../auth/auth.module';
@@ -45,7 +48,7 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     BetaAccessModule,
     ExternalModule,
   ],
-  controllers: [UserController, PastResumesController],
+  controllers: [UserController, PastResumesController, ActiveResumeController],
   providers: [
     UserService,
     AccountPlanSummaryService,
@@ -58,6 +61,8 @@ import { ArchivePurgeService } from '../../shared/services/archive-purge.service
     ResumeUploadService,
     PastResumesService,
     PastResumeRepository,
+    ResumeDownloadService,
+    ResumeFileRepository,
   ],
   exports: [UserService],
 })
