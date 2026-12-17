@@ -33,6 +33,7 @@ import type { BatchJobRetryResponseDto } from '../dtos/batch-job-retry.dto';
 import type { EnqueueBatchV2JobDto } from './dto/enqueue-batch-v2.dto';
 import { JobTailoringLinkService } from '../../job-application/services/job-tailoring-link.service';
 import { BatchRunSnapshotBuilder } from './batch-run-snapshot.builder';
+import { ResumeTemplateService } from '../services/resume-templates.service';
 import type {
   EnqueuedBatch,
   BatchEnqueueOutcome,
@@ -66,7 +67,17 @@ export class BatchTailoringV2Service {
     private readonly resumeProfileEnrichmentService: ResumeProfileEnrichmentService,
     private readonly jobTailoringLink: JobTailoringLinkService,
     private readonly snapshotBuilder: BatchRunSnapshotBuilder,
+    private readonly templates: ResumeTemplateService,
   ) {}
+
+  /** 400 for an unknown template, before anything is saved or queued. */
+  async assertTemplateExists(templateId: string): Promise<void> {
+    if (await this.templates.validateTemplateExists(templateId)) return;
+    throw new BadRequestException(
+      'That template does not exist',
+      ERROR_CODES.RESUME_TEMPLATE_NOT_FOUND,
+    );
+  }
 
   async enqueueBatch(args: {
     userContext: UserContext;
@@ -88,6 +99,7 @@ export class BatchTailoringV2Service {
       );
     }
 
+    await this.assertTemplateExists(args.templateId);
     await this.assertJobsOwned(args.userContext.userId, args.jobs);
 
     if (!args.acknowledgeLowFit) {

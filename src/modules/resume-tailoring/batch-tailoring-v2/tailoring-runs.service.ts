@@ -60,6 +60,7 @@ export class TailoringRunsService {
   ): Promise<CreateTailoringRunOutcome> {
     const { userContext } = input;
     await this.quota.assertCanTailor(userContext, input.jobs.length);
+    await this.batchService.assertTemplateExists(input.templateId);
     const jobs = await this.jobsResolver.resolve(userContext, input.jobs);
 
     const outcome = await this.batchService.enqueueBatch({

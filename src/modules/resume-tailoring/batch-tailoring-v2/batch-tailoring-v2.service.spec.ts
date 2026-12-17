@@ -1,3 +1,4 @@
+import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { BatchTailoringV2Service } from './batch-tailoring-v2.service';
 import { JobRelevanceVerdict } from '../../job-relevance/enums/job-relevance-verdict.enum';
 import { UserType } from '../../../database/entities/user.entity';
@@ -9,6 +10,10 @@ const userContext: UserContext = {
   userType: UserType.REGISTERED,
   plan: 'premium',
   isPremium: true,
+};
+
+const templateExists = {
+  validateTemplateExists: jest.fn().mockResolvedValue(true),
 };
 
 describe('BatchTailoringV2Service low-fit preflight', () => {
@@ -35,6 +40,7 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
       enrichmentService as never,
       { assertOwnedJob: jest.fn() } as never,
       {} as never,
+      templateExists as never,
     );
 
     const outcome = await service.enqueueBatch({
@@ -80,6 +86,7 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
       {} as never,
       jobTailoringLink as never,
       {} as never,
+      templateExists as never,
     );
 
     await expect(
@@ -121,6 +128,7 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
       { getProfileForUser: jest.fn().mockResolvedValue(null) } as never,
       { assertOwnedJob: jest.fn() } as never,
       {} as never,
+      templateExists as never,
     );
 
     const outcome = await service.enqueueBatch({
@@ -136,5 +144,42 @@ describe('BatchTailoringV2Service low-fit preflight', () => {
     });
 
     expect(outcome.kind).toBe('low_fit_warning');
+  });
+
+  it('refuses an unknown template before scoring or saving', async () => {
+    const jobRelevanceService = { score: jest.fn() };
+    const dataSource = { transaction: jest.fn() };
+    const service = new BatchTailoringV2Service(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      dataSource as never,
+      jobRelevanceService as never,
+      {} as never,
+      { assertOwnedJob: jest.fn() } as never,
+      {} as never,
+      { validateTemplateExists: jest.fn().mockResolvedValue(false) } as never,
+    );
+
+    await expect(
+      service.enqueueBatch({
+        userContext,
+        jobs: [
+          {
+            jobPosition: 'Engineer',
+            companyName: 'Acme',
+            jobDescription: 'Build things',
+          },
+        ],
+        templateId: 'missing',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        errorCode: ERROR_CODES.RESUME_TEMPLATE_NOT_FOUND,
+      }),
+    });
+    expect(jobRelevanceService.score).not.toHaveBeenCalled();
+    expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 });

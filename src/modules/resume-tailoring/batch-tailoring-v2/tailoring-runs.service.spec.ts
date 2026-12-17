@@ -5,6 +5,7 @@ import { TAILORING_RUN_SSE_EVENTS } from './constants/tailoring-runs.constants';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { FeatureType } from '../../../database/entities/usage-tracking.entity';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -80,6 +81,7 @@ function setup(usage = { resumes: 0, batchRunsAllowed: true }) {
     ),
   };
   const batchService = {
+    assertTemplateExists: jest.fn().mockResolvedValue(undefined),
     enqueueBatch: jest.fn(
       (args: { jobs: Array<{ jobApplicationId: string }> }) =>
         Promise.resolve({
@@ -193,6 +195,26 @@ describe('TailoringRunsService (J4)', () => {
       TAILORING_RUN_SSE_EVENTS.RUN_CREATED,
       expect.anything(),
     );
+  });
+
+  it('unknown template → 400 before any pasted job is saved', async () => {
+    const { service, batchService, jobPageService } = setup();
+    batchService.assertTemplateExists.mockRejectedValue(
+      new BadRequestException(
+        'That template does not exist',
+        ERROR_CODES.RESUME_TEMPLATE_NOT_FOUND,
+      ),
+    );
+    await expect(
+      service.createRun({
+        userContext: proUser,
+        jobs: [pastedJob(1)],
+        templateId: 'nope',
+        acknowledgeLowFit: false,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(jobPageService.createJob).not.toHaveBeenCalled();
+    expect(batchService.enqueueBatch).not.toHaveBeenCalled();
   });
 
   it('Pro with 3 jobs uses one batch run', async () => {
