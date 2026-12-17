@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
 import { UserSubscription } from '../../../database/entities/user-subscription.entity';
@@ -12,8 +12,8 @@ import {
   ISubscriptionSummary,
 } from '../interfaces/subscription.interface';
 import {
+  BadGatewayException,
   BadRequestException,
-  CustomHttpException,
   ForbiddenException,
   NotFoundException,
 } from '../../../shared/exceptions/custom-http-exceptions';
@@ -845,12 +845,9 @@ export class SubscriptionService {
     this.logger.error(
       `Gateway cancellation failed for ${gatewaySubscriptionId} (gateway status: ${gatewayStatus ?? 'unknown'}); local subscription left unchanged`,
     );
-    throw new CustomHttpException(
-      {
-        message: MESSAGES.CANCEL_FAILED,
-        errorCode: ERROR_CODES.CANCEL_FAILED,
-      },
-      HttpStatus.BAD_GATEWAY,
+    throw new BadGatewayException(
+      MESSAGES.CANCEL_FAILED,
+      ERROR_CODES.CANCEL_FAILED,
     );
   }
 
