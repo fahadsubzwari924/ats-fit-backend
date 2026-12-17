@@ -8,7 +8,6 @@ import { PaymentStatus, PaymentType, Currency } from '../enums/payment.enum';
 import { PaymentEventType } from '../enums/payment-event-type.enum';
 import { NormalizedWebhookEvent } from '../externals/interfaces/normalized-webhook-event.interface';
 import { PaymentClaimResult } from '../interfaces/payment-claim-result.interface';
-import { OrderBy, OrderByType } from '../../../shared/types/order-by.type';
 import {
   BadRequestException,
   InternalServerErrorException,
@@ -284,26 +283,6 @@ export class PaymentHistoryService {
     return await this.paymentHistoryRepository.findOne({
       where: { payment_gateway_transaction_id: externalPaymentId.trim() },
       relations: entityRelations,
-    });
-  }
-
-  /**
-   * Find payment history by user ID
-   */
-  async findByUserId(
-    userId: string,
-    orderBy: OrderByType = OrderBy.DESC,
-  ): Promise<PaymentHistory[] | null> {
-    // Guard clause: Validate userId
-    if (!userId || userId.trim() === '') {
-      this.logger.warn('findByUserId called with invalid userId:', userId);
-      return null;
-    }
-
-    return await this.paymentHistoryRepository.find({
-      where: { user_id: userId.trim() },
-      relations: ['subscription_plan'],
-      order: { created_at: orderBy },
     });
   }
 
