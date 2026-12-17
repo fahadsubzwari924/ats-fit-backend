@@ -189,7 +189,15 @@ export class UserController {
           resetDate: {
             type: 'string',
             format: 'date-time',
-            description: 'Date when usage counters reset',
+            description:
+              'When usage counters reset: 00:00 UTC on the 1st of next month, every plan',
+          },
+          renewsOn: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+            description:
+              'When the paid subscription renews (same as GET /subscriptions/me), else null',
           },
         },
       },

@@ -66,6 +66,21 @@ export function resolveCheckoutEligibility(
   };
 }
 
+/**
+ * When the subscription renews: its period end, only while it is active.
+ * Shared by GET /subscriptions/me and GET /users/feature-usage so both
+ * always show the same date.
+ */
+export function resolveRenewsOn(
+  subscription: UserSubscription | null,
+  now: Date,
+): Date | null {
+  return toOverviewStatus(subscription, now) ===
+    SubscriptionOverviewStatus.ACTIVE
+    ? subscription.ends_at
+    : null;
+}
+
 export function buildSubscriptionOverview(
   input: SubscriptionOverviewInput,
 ): SubscriptionOverview {
@@ -80,10 +95,7 @@ export function buildSubscriptionOverview(
     currency: subscription?.currency ?? null,
     startedAt: subscription?.created_at ?? null,
     currentPeriodEnd: subscription?.ends_at ?? null,
-    renewsOn:
-      status === SubscriptionOverviewStatus.ACTIVE
-        ? subscription.ends_at
-        : null,
+    renewsOn: resolveRenewsOn(subscription, now),
     endsOn: resolveEndsOn(subscription, status),
     nextChargeAmount:
       status === SubscriptionOverviewStatus.ACTIVE ||

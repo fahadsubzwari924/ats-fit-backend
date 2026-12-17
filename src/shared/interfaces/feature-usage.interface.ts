@@ -4,10 +4,12 @@ export interface IFeatureUsage {
   remaining: number;
   used: number;
   usagePercentage: string;
-  /** End of the current billing period (UTC ISO string or Date). */
+  /** When credits reset: 00:00 UTC on the 1st of next month, every plan. */
   resetDate: Date;
-  /** Start of the current billing period. */
+  /** 00:00 UTC on the 1st of this month. */
   cycleStart: Date;
-  /** Whole days remaining until the period ends. */
+  /** Whole days remaining until `resetDate`. */
   daysRemaining: number;
+  /** When the paid subscription renews (as GET /subscriptions/me), else null. */
+  renewsOn: Date | null;
 }

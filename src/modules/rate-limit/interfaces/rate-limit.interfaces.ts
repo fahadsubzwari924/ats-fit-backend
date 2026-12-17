@@ -6,9 +6,9 @@ export interface RateLimitResult {
   currentUsage: number;
   limit: number;
   remaining: number;
-  /** End of the current billing period. */
+  /** When credits reset: 00:00 UTC on the 1st of next month, every plan. */
   resetDate: Date;
-  /** Start of the current billing period. */
+  /** 00:00 UTC on the 1st of this month. */
   cycleStart: Date;
   usagePercentage: number;
 }
@@ -22,12 +22,14 @@ export interface FormattedFeatureUsage {
   remaining: number;
   used: number;
   usagePercentage: string;
-  /** End of the current billing period. */
+  /** When credits reset: 00:00 UTC on the 1st of next month, every plan. */
   resetDate: Date;
-  /** Start of the current billing period. */
+  /** 00:00 UTC on the 1st of this month. */
   cycleStart: Date;
-  /** Whole days remaining until the period ends (≥ 0). */
+  /** Whole days remaining until `resetDate` (≥ 0). */
   daysRemaining: number;
+  /** When the paid subscription renews (as GET /subscriptions/me), else null. */
+  renewsOn: Date | null;
 }
 
 /**

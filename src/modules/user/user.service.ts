@@ -4,10 +4,11 @@ import { Repository } from 'typeorm';
 import { User, UserType, UserPlan } from '../../database/entities/user.entity';
 import { UserSubscription } from '../../database/entities/user-subscription.entity';
 import { UserContext } from '../auth/types/user-context.type';
+import { RateLimitService } from '../rate-limit/rate-limit.service';
 import {
-  RateLimitService,
-  SubscriptionPeriod,
-} from '../rate-limit/rate-limit.service';
+  pickCurrentSubscription,
+  resolveRenewsOn,
+} from '../subscription/utils/subscription-overview.mapper';
 import { IFeatureUsage } from '../../shared/interfaces';
 import { NotFoundException } from '../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
@@ -196,10 +197,8 @@ export class UserService {
   /**
    * Get feature usage for a user entity - Internal reusable method.
    *
-   * For premium users, resolves the active subscription period so the
-   * rate-limit service can return the correct `resetDate`, `cycleStart`,
-   * and `daysRemaining` anchored to the real payment date rather than the
-   * calendar month.
+   * Credits reset on the 1st of next month (UTC) on every plan; the paid
+   * subscription's renewal date is returned separately as `renewsOn`.
    *
    * @param user User entity
    * @returns Formatted feature usage array
@@ -215,56 +214,25 @@ export class UserService {
       userAgent: user.user_agent || 'UserService',
     };
 
-    const subscriptionPeriod =
-      effectivePlan === UserPlan.PREMIUM
-        ? await this.getBillingPeriodForUser(user)
-        : null;
+    const renewsOn = await this.findRenewalDate(user.id);
 
     return this.rateLimitService.getFormattedFeatureUsage(
       userContext,
-      subscriptionPeriod,
+      renewsOn,
     );
   }
 
   /**
-   * Resolve the billing-period boundaries for premium-equivalent users.
-   *
-   * Priority:
-   *  1. Active paid subscription (UserSubscription) — anchors to real payment date.
-   *  2. Beta access window — `created_at`-style start ≈ `beta_access_until - 30d`,
-   *     end = `beta_access_until`. Lets the dashboard surface the actual beta
-   *     window rather than the calendar-month fallback.
-   *  3. null — RateLimitService falls back to calendar-month boundaries.
+   * The paid subscription's renewal date, picked and computed exactly like
+   * `renewsOn` on GET /subscriptions/me. Null without an active subscription
+   * (Free, beta, cancelling, past due).
    */
-  private async getBillingPeriodForUser(
-    user: User,
-  ): Promise<SubscriptionPeriod | null> {
-    // Real paid subscription wins
-    const subscription = await this.userSubscriptionRepository.findOne({
-      where: { user_id: user.id, is_active: true, is_cancelled: false },
+  private async findRenewalDate(userId: string): Promise<Date | null> {
+    const now = new Date();
+    const subscriptions = await this.userSubscriptionRepository.find({
+      where: { user_id: userId },
       order: { created_at: 'DESC' },
-      select: ['starts_at', 'ends_at'],
     });
-    if (subscription?.starts_at && subscription?.ends_at) {
-      return {
-        starts_at: subscription.starts_at,
-        ends_at: subscription.ends_at,
-      };
-    }
-
-    // Beta window — only when access is still active
-    if (this.betaEntitlementService.hasActiveBetaAccessFor(user)) {
-      // The beta window length is stored on the BetaInvite row (access_days),
-      // but for display we approximate the start as `beta_access_until - 30d`
-      // (default access_days). This is a UX-only field — quota counters still
-      // use calendar-month aggregation in usage_tracking.
-      const ends_at = user.beta_access_until; // narrowed by the helper
-      // TODO(beta): when cohorts diverge from the default 30-day window, look up
-      // the BetaInvite's access_days for the redemption row instead of hardcoding 30.
-      const starts_at = new Date(ends_at.getTime() - 30 * 24 * 60 * 60 * 1000);
-      return { starts_at, ends_at };
-    }
-
-    return null;
+    return resolveRenewsOn(pickCurrentSubscription(subscriptions, now), now);
   }
 }

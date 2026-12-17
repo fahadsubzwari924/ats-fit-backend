@@ -11,6 +11,11 @@ import { BadRequestException } from '../../shared/exceptions/custom-http-excepti
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { UserContext } from '../auth/types/user-context.type';
 import {
+  creditsMonthOf,
+  currentCreditsMonthStart,
+  nextCreditsResetDate,
+} from '../../shared/utils/credits-reset.util';
+import {
   FormattedFeatureUsage,
   RateLimitResult,
   UserUsageStats,
@@ -19,14 +24,8 @@ import { lockAccountForOwnedWrite } from '../../shared/utils/account-write-lock.
 
 export type { RateLimitResult, FormattedFeatureUsage, UserUsageStats };
 
-/** Billing period boundaries surfaced from an active UserSubscription. */
 /** Serialises usage writes for one key until the transaction ends. */
 const USAGE_LOCK_SQL = 'SELECT pg_advisory_xact_lock(hashtext($1))';
-
-export interface SubscriptionPeriod {
-  starts_at: Date;
-  ends_at: Date;
-}
 
 @Injectable()
 export class RateLimitService {
@@ -65,8 +64,7 @@ export class RateLimitService {
     }
 
     const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
+    const { month: currentMonth, year: currentYear } = creditsMonthOf(now);
 
     // Get current usage
     const currentUsage = await this.getCurrentUsage(
@@ -85,9 +83,9 @@ export class RateLimitService {
       (currentUsage / config.monthly_limit) * 100,
     );
 
-    // For guard-level enforcement, use calendar-month boundaries.
-    const cycleStart = new Date(currentYear, currentMonth - 1, 1);
-    const resetDate = new Date(currentYear, currentMonth, 1);
+    // Credits are counted per UTC calendar month on every plan.
+    const cycleStart = currentCreditsMonthStart(now);
+    const resetDate = nextCreditsResetDate(now);
 
     return {
       allowed,
@@ -108,8 +106,7 @@ export class RateLimitService {
     featureType: FeatureType,
   ): Promise<void> {
     const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
+    const { month: currentMonth, year: currentYear } = creditsMonthOf(now);
 
     const lockKey = this.buildCacheKey(
       userContext,
@@ -181,9 +178,7 @@ export class RateLimitService {
    * nothing, e.g. a batch run whose jobs all failed.
    */
   async releaseUsage(userId: string, featureType: FeatureType): Promise<void> {
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    const year = now.getFullYear();
+    const { month, year } = creditsMonthOf();
     const lockKey = `${userId}:${featureType}:${month}:${year}`;
     const usage = await this.usageTrackingRepository.manager.transaction(
       async (manager) => {
@@ -385,18 +380,12 @@ export class RateLimitService {
    * Get usage statistics for a user.
    * Issues exactly 2 parallel DB calls regardless of plan tier.
    *
-   * FREEMIUM: resume_generation + cover_letter — period is the current calendar month.
-   * PREMIUM:  resume_generation + cover_letter + resume_batch_generation
-   *           — period is derived from the active subscription when provided,
-   *             falling back to the current calendar month otherwise.
-   *
-   * @param subscriptionPeriod Active subscription boundaries for premium users.
-   *   Pass `null` / omit for freemium or when no subscription record exists yet.
+   * FREEMIUM: resume_generation + cover_letter + job_relevance_score.
+   * PREMIUM:  adds resume_batch_generation.
+   * Every plan counts per UTC calendar month, so the period is always the
+   * 1st of this month → the 1st of next month (UTC).
    */
-  async getUserUsageStats(
-    userContext: UserContext,
-    subscriptionPeriod?: SubscriptionPeriod | null,
-  ): Promise<UserUsageStats> {
+  async getUserUsageStats(userContext: UserContext): Promise<UserUsageStats> {
     const isPremium = (userContext.plan as UserPlan) === UserPlan.PREMIUM;
 
     const featureTypes: FeatureType[] = isPremium
@@ -413,15 +402,11 @@ export class RateLimitService {
         ];
 
     const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-
-    const period = this.resolveBillingPeriod(
-      now,
-      currentMonth,
-      currentYear,
-      isPremium ? subscriptionPeriod : null,
-    );
+    const { month: currentMonth, year: currentYear } = creditsMonthOf(now);
+    const period = {
+      cycleStart: currentCreditsMonthStart(now),
+      cycleEnd: nextCreditsResetDate(now),
+    };
 
     const [configMap, usageMap] = await Promise.all([
       this.getRateLimitConfigsBatch(
@@ -472,17 +457,18 @@ export class RateLimitService {
 
   /**
    * Get formatted feature usage for API responses.
-   * FREEMIUM: resume_generation + cover_letter
-   * PREMIUM:  resume_generation + cover_letter + resume_batch_generation
+   * FREEMIUM: resume_generation + cover_letter + job_relevance_score
+   * PREMIUM:  adds resume_batch_generation
    *
-   * @param subscriptionPeriod Active subscription boundaries for premium users.
-   *   Pass `null` / omit for freemium or when no subscription record exists yet.
+   * @param renewsOn When the user's paid subscription renews (same value as
+   *   `renewsOn` on GET /subscriptions/me), or null. Display only: credits
+   *   reset on `resetDate`, not on the renewal date.
    */
   async getFormattedFeatureUsage(
     userContext: UserContext,
-    subscriptionPeriod?: SubscriptionPeriod | null,
+    renewsOn: Date | null = null,
   ): Promise<FormattedFeatureUsage[]> {
-    const stats = await this.getUserUsageStats(userContext, subscriptionPeriod);
+    const stats = await this.getUserUsageStats(userContext);
 
     const toEntry = (
       feature: FeatureType,
@@ -496,6 +482,7 @@ export class RateLimitService {
       resetDate: result.resetDate,
       cycleStart: result.cycleStart,
       daysRemaining: this.computeDaysRemaining(result.resetDate),
+      renewsOn,
     });
 
     const entries: FormattedFeatureUsage[] = [
@@ -522,12 +509,8 @@ export class RateLimitService {
    * zero usage rather than carrying over usage from their previous plan.
    */
   async resetUsageForUser(userId: string): Promise<void> {
-    const now = new Date();
-    await this.usageTrackingRepository.delete({
-      user_id: userId,
-      month: now.getMonth() + 1,
-      year: now.getFullYear(),
-    });
+    const { month, year } = creditsMonthOf();
+    await this.usageTrackingRepository.delete({ user_id: userId, month, year });
 
     // Evict any in-memory cache entries for this user so stale counts are not served.
     for (const key of this.cache.keys()) {
@@ -537,32 +520,6 @@ export class RateLimitService {
     }
 
     this.logger.log(`Usage reset for user ${userId} on plan upgrade`);
-  }
-
-  /**
-   * Derive the billing period boundaries to use for display and progress calculation.
-   *
-   * Priority (highest to lowest):
-   *  1. Active subscription period (premium only) — anchors to the real payment date.
-   *  2. Calendar-month fallback — first day of current month → first day of next month.
-   */
-  private resolveBillingPeriod(
-    now: Date,
-    currentMonth: number,
-    currentYear: number,
-    subscriptionPeriod?: SubscriptionPeriod | null,
-  ): { cycleStart: Date; cycleEnd: Date } {
-    if (subscriptionPeriod?.starts_at && subscriptionPeriod?.ends_at) {
-      return {
-        cycleStart: subscriptionPeriod.starts_at,
-        cycleEnd: subscriptionPeriod.ends_at,
-      };
-    }
-
-    return {
-      cycleStart: new Date(currentYear, currentMonth - 1, 1),
-      cycleEnd: new Date(currentYear, currentMonth, 1),
-    };
   }
 
   /**
