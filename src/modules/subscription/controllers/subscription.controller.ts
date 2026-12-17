@@ -38,6 +38,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '../../../shared/exceptions/custom-http-exceptions';
+import { isGatewayCancelFailure } from '../utils/gateway-cancel-failure.util';
 import { MESSAGES } from '../../../shared/constants/messages';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { Public } from '../../auth/decorators/public.decorator';
@@ -535,7 +536,8 @@ export class SubscriptionController {
 
       if (
         error instanceof NotFoundException ||
-        error instanceof BadRequestException
+        error instanceof BadRequestException ||
+        isGatewayCancelFailure(error)
       ) {
         throw error;
       }
