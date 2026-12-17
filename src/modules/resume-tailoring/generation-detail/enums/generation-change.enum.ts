@@ -16,9 +16,11 @@ export enum GenerationChangeSource {
   REWORDED = 'reworded',
 }
 
-/** Accept / revert per change is J6 (later, Q9): always `pending` for now. */
+/** The user's decision on a change (J6); `pending` until they decide. */
 export enum GenerationChangeStatus {
   PENDING = 'pending',
   ACCEPTED = 'accepted',
   REVERTED = 'reverted',
+  /** The user's own wording (`editedText`). */
+  EDITED = 'edited',
 }

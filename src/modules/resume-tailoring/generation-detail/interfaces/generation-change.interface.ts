@@ -34,8 +34,13 @@ export interface GenerationChange {
   /** Numbers in the new text that the original line did not have. */
   numbersAdded: number;
   status: GenerationChangeStatus;
-  /** J6, not built yet: never set. */
+  /** The user's wording, when `status` is `edited` (J6). */
   editedText?: string;
+  /**
+   * True when the user's edit adds a number or a tool that neither the
+   * original nor the tailored line has: outside "Nothing invented".
+   */
+  isEditedByYou?: boolean;
 }
 
 /** Totals, computed only from the list of changes. */
