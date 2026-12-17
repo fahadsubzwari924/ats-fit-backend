@@ -8,6 +8,7 @@ import { ConflictException } from '../../../shared/exceptions/custom-http-except
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { lockOwnedJobOrThrow } from '../utils/find-owned-job';
 import {
+  appendUndoableStatusChange,
   buildStatusChangeEntry,
   resolveStatusEffectiveAt,
 } from '../utils/status-history-entry.builder';
@@ -48,8 +49,8 @@ export class JobApplicationStatusService {
       const statusHistory =
         change.status === job.status
           ? history
-          : [
-              ...history,
+          : appendUndoableStatusChange(
+              history,
               buildStatusChangeEntry(
                 job,
                 change.status,
@@ -57,7 +58,7 @@ export class JobApplicationStatusService {
                 resolveStatusEffectiveAt(change.status, appliedAt, now),
                 now,
               ),
-            ];
+            );
       Object.assign(job, {
         status: change.status,
         applied_at: appliedAt,
@@ -68,7 +69,11 @@ export class JobApplicationStatusService {
     });
   }
 
-  /** Removes the caller's last status change if it is under a minute old. */
+  /**
+   * Removes the caller's latest status change if it is under a minute old.
+   * One-shot: earlier entries carry no undo snapshot, so a second undo is
+   * refused.
+   */
   async undoLastStatusChange(
     jobApplicationId: string,
     userId: string,

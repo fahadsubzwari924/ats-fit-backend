@@ -4,6 +4,7 @@ import type {
 } from '../../../database/entities/job-application.entity';
 import type { IJobApplicationStatusHistoryEntry } from '../interfaces/job-application-status-history.interface';
 import {
+  appendUndoableStatusChange,
   buildStatusChangeEntry,
   resolveStatusEffectiveAt,
 } from '../utils/status-history-entry.builder';
@@ -32,5 +33,5 @@ export function appendStatusHistoryIfChanged(
     resolveStatusEffectiveAt(incomingStatus, resultingAppliedAt, now),
     now,
   );
-  return [...existing, entry];
+  return appendUndoableStatusChange(existing, entry);
 }

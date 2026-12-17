@@ -33,4 +33,19 @@ describe('appendStatusHistoryIfChanged (PUT path)', () => {
       appendStatusHistoryIfChanged(previous, ApplicationStatus.WISHLIST, 'u'),
     ).toEqual([]);
   });
+
+  it('keeps the undo snapshot on the newest entry only', () => {
+    const first = appendStatusHistoryIfChanged(
+      previous,
+      ApplicationStatus.APPLIED,
+      'user-1',
+    );
+    const second = appendStatusHistoryIfChanged(
+      { ...previous, status: ApplicationStatus.APPLIED, status_history: first },
+      ApplicationStatus.SCREENING,
+      'user-1',
+    );
+    expect(second[0].undo).toBeUndefined();
+    expect(second[1].undo).toBeDefined();
+  });
 });

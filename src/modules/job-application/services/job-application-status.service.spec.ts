@@ -180,4 +180,40 @@ describe('JobApplicationStatusService', () => {
     expect(job.follow_up_date).toBeNull();
     expect(job.status_history).toHaveLength(1);
   });
+
+  it('undo is one-shot: an older change under 60 s cannot be undone after it', async () => {
+    const now = new Date('2026-12-17T10:00:00.000Z');
+    await service.changeStatus(
+      jobId,
+      userId,
+      { status: ApplicationStatus.APPLIED },
+      now,
+    );
+    await service.changeStatus(
+      jobId,
+      userId,
+      { status: ApplicationStatus.SCREENING },
+      new Date(now.getTime() + 5_000),
+    );
+    expect(stored.status_history[1].undo).toBeUndefined();
+    expect(stored.status_history[2].undo).toBeDefined();
+
+    const undone = await service.undoLastStatusChange(
+      jobId,
+      userId,
+      new Date(now.getTime() + 10_000),
+    );
+    expect(undone.status).toBe(ApplicationStatus.APPLIED);
+    await expect(
+      service.undoLastStatusChange(
+        jobId,
+        userId,
+        new Date(now.getTime() + 15_000),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { errorCode: 'ERR_STATUS_UNDO_NOTHING_TO_UNDO' },
+    });
+    expect(stored.status).toBe(ApplicationStatus.APPLIED);
+  });
 });

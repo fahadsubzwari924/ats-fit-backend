@@ -6,7 +6,7 @@ import type { StatusUndoDecision } from '../interfaces/job-application-status-ch
 /**
  * The status change an undo removes: the latest entry that changed the
  * status (notes such as "tailored" keep the status and are skipped). It must
- * carry an undo snapshot, be made by the same user, and be at most
+ * carry an undo snapshot (only the latest change keeps one), be made by the same user, and be at most
  * `STATUS_UNDO_WINDOW_MS` old.
  */
 export function resolveStatusUndo(

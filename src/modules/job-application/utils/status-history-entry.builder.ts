@@ -48,3 +48,20 @@ export function resolveStatusEffectiveAt(
     ? new Date(appliedAt)
     : now;
 }
+
+/**
+ * Appends a status change and drops the undo snapshot from every earlier
+ * entry: only the latest change (the one the toast was for) can be undone,
+ * and once it is, nothing older can be.
+ */
+export function appendUndoableStatusChange(
+  history: IJobApplicationStatusHistoryEntry[] | null | undefined,
+  entry: IJobApplicationStatusHistoryEntry,
+): IJobApplicationStatusHistoryEntry[] {
+  const earlier = (history ?? []).map((previous) => {
+    if (!previous.undo) return previous;
+    const { undo: _dropped, ...withoutUndo } = previous;
+    return withoutUndo;
+  });
+  return [...earlier, entry];
+}
