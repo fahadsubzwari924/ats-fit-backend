@@ -41,6 +41,9 @@ export interface ICreateSubscriptionData {
 
 export interface IUpdateSubscriptionData {
   status?: SubscriptionStatus;
+  /** The amount actually charged, refreshed from a paid webhook (S6). */
+  amount?: number;
+  currency?: string;
   payment_gateway_customer_id?: string;
   is_active?: boolean;
   is_cancelled?: boolean;
