@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { User } from './user.entity';
 import { QueueMessage } from './queue-message.entity';
+import { Resume } from './resume.entity';
 import { TailoredContent } from '../../modules/resume-tailoring/interfaces/resume-extracted-keywords.interface';
 
 /**
@@ -19,6 +20,7 @@ import { TailoredContent } from '../../modules/resume-tailoring/interfaces/resum
 @Entity('extracted_resume_contents')
 @Index(['userId'])
 @Index(['fileHash'])
+@Index('IDX_extracted_resume_contents_resume_id', ['resumeId'])
 export class ExtractedResumeContent {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -28,6 +30,10 @@ export class ExtractedResumeContent {
 
   @Column({ name: 'queue_message_id', type: 'uuid' })
   queueMessageId: string;
+
+  /** The uploaded file (`user_resumes` row) this extract was read from. */
+  @Column({ name: 'resume_id', type: 'uuid', nullable: true })
+  resumeId: string | null;
 
   @Column({ name: 'original_file_name', type: 'varchar', length: 255 })
   originalFileName: string;
@@ -74,6 +80,13 @@ export class ExtractedResumeContent {
   @ManyToOne(() => User, (user) => user.id, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user: User;
+
+  @ManyToOne(() => Resume, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({
+    name: 'resume_id',
+    foreignKeyConstraintName: 'FK_extracted_resume_contents_resume_id',
+  })
+  resume: Resume | null;
 
   @ManyToOne(() => QueueMessage, (queueMessage) => queueMessage.id, {
     onDelete: 'CASCADE',

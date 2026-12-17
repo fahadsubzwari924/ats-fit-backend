@@ -13,6 +13,7 @@ import {
   ResumeExtractionJobData,
   ProfileEnrichmentJobData,
   ChangesDiffJobData,
+  StoredResumeFile,
 } from '../interfaces/resume-extraction.interface';
 import { FileUtil } from '../../../shared/utils/file.util';
 import { ResumeContentService } from './resume-content.service';
@@ -52,14 +53,14 @@ export class ResumeQueueService {
   ) {}
 
   /**
-   * Add resume processing job with proper queue tracking
-   * Uses ResumeContentService for business logic separation
+   * Add resume processing job with proper queue tracking. The extract is
+   * linked to the file it is read from (`resumeId`) and keeps its size.
    */
   async addResumeProcessingJob(
     userId: string,
-    fileName: string,
-    s3Url: string,
+    storedFile: StoredResumeFile,
   ): Promise<ExtractedResumeContent> {
+    const { fileName, s3Url } = storedFile;
     const fileHash = FileUtil.generateFileHash(Buffer.from(fileName + s3Url));
     const preGeneratedId = uuidv4();
 
@@ -100,8 +101,9 @@ export class ResumeQueueService {
         userId,
         queueMessageId: queueMessage.id,
         originalFileName: fileName,
-        fileSize: 0,
+        fileSize: storedFile.fileSize,
         fileHash,
+        resumeId: storedFile.id,
       });
 
     // Add job to Bull queue with queue message ID. If Bull rejects it, remove

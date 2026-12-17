@@ -138,11 +138,12 @@ export class ReplaceResumeService {
 
     let newExtract: ExtractedResumeContent;
     try {
-      newExtract = await this.queueService.addResumeProcessingJob(
-        ctx.userId,
-        ctx.file.originalname,
+      newExtract = await this.queueService.addResumeProcessingJob(ctx.userId, {
+        id: txResult.newResumeId,
+        fileName: ctx.file.originalname,
         s3Url,
-      );
+        fileSize: ctx.file.size,
+      });
     } catch (qErr) {
       this.logger.error(
         'Queue enqueue failed after TX commit; sweeper will recover',
