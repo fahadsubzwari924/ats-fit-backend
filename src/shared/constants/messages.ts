@@ -1,4 +1,5 @@
 export const MESSAGES = {
+  SESSION_NO_LONGER_VALID: 'Session is no longer valid. Please sign in again.',
   USER_REQUESTED_CANCELLATION: 'User requested cancellation',
   SUBSCRIPTION_CANCELLED_SUCCESSFULLY: 'Subscription cancelled successfully',
   FAILED_TO_CANCEL_SUBSCRIPTION: 'Failed to cancel subscription',

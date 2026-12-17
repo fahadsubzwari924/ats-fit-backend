@@ -10,6 +10,7 @@ import { isSsePath } from '../../shared/constants/sse-paths.constants';
 import { JwtPayload } from '../../shared/interfaces/jwt-payload.interface';
 import { UnauthorizedException } from '../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
+import { MESSAGES } from '../../shared/constants/messages';
 
 /**
  * Reads `?access_token=` on SSE routes only (`SSE_PATHS`).
@@ -61,7 +62,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (!user) {
       throw new UnauthorizedException(
-        'Session is no longer valid. Please sign in again.',
+        MESSAGES.SESSION_NO_LONGER_VALID,
         ERROR_CODES.UNAUTHORIZED,
       );
     }
