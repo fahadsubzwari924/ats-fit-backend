@@ -130,3 +130,17 @@ export class TooManyRequestsException<
     );
   }
 }
+
+// Bad Gateway Exception (HTTP 502): a provider we depend on refused or failed
+export class BadGatewayException<
+  TDetails = Record<string, unknown>,
+> extends CustomHttpException<TDetails> {
+  constructor(
+    message = 'A service we depend on failed',
+    errorCode: ErrorCode = ERROR_CODES.INTERNAL_SERVER,
+    errors?: ErrorDetailDto[],
+    details?: TDetails | null,
+  ) {
+    super({ message, errorCode, errors, details }, HttpStatus.BAD_GATEWAY);
+  }
+}

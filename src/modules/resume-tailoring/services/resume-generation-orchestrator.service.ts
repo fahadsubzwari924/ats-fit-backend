@@ -33,6 +33,7 @@ import {
 import {
   BadRequestException,
   InternalServerErrorException,
+  NotFoundException,
 } from '../../../shared/exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { OPTIMIZATION_PROMPT_VERSION } from '../../../shared/constants/prompt-versions.constants';
@@ -44,6 +45,7 @@ import { JobTailoringLinkService } from '../../job-application/services/job-tail
 import { TailoringStage } from '../enums/tailoring-stage.enum';
 import type { TailoringStageUpdate } from '../interfaces/tailoring-stage.interface';
 import { countChangedBullets } from '../utils/tailoring-progress.util';
+import { lockAccountForOwnedWrite } from '../../../shared/utils/account-write-lock.util';
 
 /**
  * Resume Generation Orchestrator Service
@@ -887,8 +889,8 @@ export class ResumeGenerationOrchestratorService {
     payload: Partial<ResumeGeneration>,
   ): Promise<ResumeGeneration> {
     try {
-      const resumeGeneration = this.resumeGenerationRepository.create(payload);
-      return await this.resumeGenerationRepository.save(resumeGeneration);
+      const savedGeneration = await this.saveForExistingAccount(payload);
+      if (savedGeneration) return savedGeneration;
     } catch (error) {
       this.logger.error(
         JSON.stringify({
@@ -908,5 +910,31 @@ export class ResumeGenerationOrchestratorService {
         ERROR_CODES.INTERNAL_SERVER,
       );
     }
+    // The account was deleted while this resume was being tailored.
+    await this.tailoredResumePdfStorageService.deleteGeneratedPdf(
+      payload.pdf_s3_key,
+    );
+    throw new NotFoundException('User not found', ERROR_CODES.USER_NOT_FOUND);
+  }
+
+  /**
+   * `resume_generations.user_id` has no FK, so the account is checked (and
+   * held) in the same transaction. Null when the account was deleted.
+   */
+  private saveForExistingAccount(
+    payload: Partial<ResumeGeneration>,
+  ): Promise<ResumeGeneration | null> {
+    return this.resumeGenerationRepository.manager.transaction(
+      async (manager) => {
+        if (
+          payload.user_id &&
+          !(await lockAccountForOwnedWrite(manager, payload.user_id))
+        ) {
+          return null;
+        }
+        const repository = manager.getRepository(ResumeGeneration);
+        return repository.save(repository.create(payload));
+      },
+    );
   }
 }

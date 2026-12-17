@@ -6,6 +6,12 @@ import { ConfigService } from '@nestjs/config';
 import { UserContext } from '../../modules/auth/types/user-context.type';
 import { shouldSkipUserContext } from '../constants/middleware-config';
 import { isSsePath } from '../constants/sse-paths.constants';
+import { MESSAGES } from '../constants/messages';
+import { ERROR_CODES } from '../constants/error-codes';
+import {
+  NotFoundException,
+  UnauthorizedException,
+} from '../exceptions/custom-http-exceptions';
 
 /**
  * `?access_token=` token on SSE routes only (`SSE_PATHS`, shared with
@@ -80,6 +86,26 @@ export class UserContextMiddleware implements NestMiddleware {
   }
 
   /**
+   * getAuthenticatedUserContext queries with is_active: true and throws
+   * NotFoundException when the user does not exist or is inactive. A valid
+   * token for such a user (a deleted account, signed in on another device)
+   * is a dead session: answer 401 so every client signs out, not 404.
+   */
+  private async loadSignedInUser(userId: string): Promise<UserContext> {
+    try {
+      return await this.userService.getAuthenticatedUserContext(userId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new UnauthorizedException(
+          MESSAGES.SESSION_NO_LONGER_VALID,
+          ERROR_CODES.UNAUTHORIZED,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Attempts to build an authenticated UserContext from a Bearer token.
    *
    * Separation of concerns:
@@ -120,12 +146,7 @@ export class UserContextMiddleware implements NestMiddleware {
       return null;
     }
 
-    // getAuthenticatedUserContext queries with is_active: true and throws
-    // NotFoundException if the user does not exist or is inactive — no
-    // redundant isActive check is needed here.
-    const userContext = await this.userService.getAuthenticatedUserContext(
-      payload.sub,
-    );
+    const userContext = await this.loadSignedInUser(payload.sub);
 
     userContext.ipAddress = req.ip;
     userContext.userAgent = req.headers['user-agent'] || '';

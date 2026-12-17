@@ -1,4 +1,5 @@
 export const MESSAGES = {
+  SESSION_NO_LONGER_VALID: 'Session is no longer valid. Please sign in again.',
   USER_REQUESTED_CANCELLATION: 'User requested cancellation',
   SUBSCRIPTION_CANCELLED_SUCCESSFULLY: 'Subscription cancelled successfully',
   FAILED_TO_CANCEL_SUBSCRIPTION: 'Failed to cancel subscription',
@@ -11,6 +12,10 @@ export const MESSAGES = {
   FAILED_TO_GET_CUSTOMER_PORTAL_URL: 'Failed to get customer portal URL',
   PRO_STILL_ACTIVE:
     'Your Pro plan is still active. You can subscribe again once your current plan ends.',
+  CANCEL_PRO_FIRST:
+    'Your Pro plan is still active and will renew. Cancel Pro first, then delete your account.',
+  PAUSED_PRO_CANCEL_FAILED:
+    "We couldn't close your paused Pro plan, so your account wasn't deleted. Please try again in a few minutes.",
   NO_PAYMENT_ACCOUNT:
     "You haven't made any payments yet, so there's no billing to manage.",
 };

@@ -15,6 +15,7 @@ import {
   RateLimitResult,
   UserUsageStats,
 } from './interfaces/rate-limit.interfaces';
+import { lockAccountForOwnedWrite } from '../../shared/utils/account-write-lock.util';
 
 export type { RateLimitResult, FormattedFeatureUsage, UserUsageStats };
 
@@ -122,6 +123,13 @@ export class RateLimitService {
     const usageRecord = await this.usageTrackingRepository.manager.transaction(
       async (manager) => {
         await manager.query(USAGE_LOCK_SQL, [lockKey]);
+        // A job that finishes after the account was deleted records nothing.
+        if (
+          userContext.userId &&
+          !(await lockAccountForOwnedWrite(manager, userContext.userId))
+        ) {
+          return null;
+        }
         const repository = manager.getRepository(UsageTracking);
         const existing = await repository.findOne({
           where: this.buildUsageQuery(
@@ -149,6 +157,13 @@ export class RateLimitService {
         );
       },
     );
+
+    if (!usageRecord) {
+      this.logger.warn(
+        `Usage for ${featureType} not recorded: account ${userContext.userId} was deleted`,
+      );
+      return;
+    }
 
     this.cache.set(lockKey, {
       usage: usageRecord.usage_count,

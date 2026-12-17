@@ -40,6 +40,13 @@ import { OnboardingResumeSwapService } from './services/onboarding-resume-swap.s
 import { ResumeReadingRetryService } from './services/resume-reading-retry.service';
 import { ResumeReadingRetryLimitService } from './services/resume-reading-retry-limit.service';
 import { ActiveResumePaperService } from './services/active-resume-paper.service';
+import { AccountDeletionController } from './controllers/account-deletion.controller';
+import { AccountDeletionService } from './services/account-deletion.service';
+import { UserErasureService } from './services/user-erasure.service';
+import { AccountFilePurgeService } from './services/account-file-purge.service';
+import { AccountDeletedEmailService } from './services/account-deleted-email.service';
+import { PausedProCancellationService } from './services/paused-pro-cancellation.service';
+import { CreemService } from '../subscription/externals/services/creem.service';
 
 @Module({
   imports: [
@@ -65,6 +72,7 @@ import { ActiveResumePaperService } from './services/active-resume-paper.service
     ActiveResumeController,
     OnboardingController,
     AccountProfileController,
+    AccountDeletionController,
     ResumeReadingController,
   ],
   providers: [
@@ -89,6 +97,14 @@ import { ActiveResumePaperService } from './services/active-resume-paper.service
     ResumeReadingRetryService,
     ResumeReadingRetryLimitService,
     ActiveResumePaperService,
+    AccountDeletionService,
+    UserErasureService,
+    AccountFilePurgeService,
+    AccountDeletedEmailService,
+    PausedProCancellationService,
+    // Own instance: SubscriptionModule imports UserModule, so importing it
+    // back would be circular. CreemService holds only a lazy SDK client.
+    CreemService,
   ],
   exports: [UserService],
 })

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  BrevoEmailRecipient,
   BrevoTransactionalEmailPayload,
   BrevoRawEmailPayload,
   BrevoSendResponse,
@@ -8,6 +9,7 @@ import {
 } from '../../../interfaces/brevo-email.interface';
 import { InternalServerErrorException } from '../../../exceptions/custom-http-exceptions';
 import { ERROR_CODES } from '../../../constants/error-codes';
+import { maskEmailForLog } from '../../../utils/email-mask.util';
 
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 
@@ -47,7 +49,7 @@ export class BrevoService {
     };
 
     this.logger.log(
-      `Sending Brevo template ${payload.templateId} to ${payload.to.map((r) => r.email).join(', ')} from ${body.sender.email}`,
+      `Sending Brevo template ${payload.templateId} to ${this.maskedRecipients(payload.to)} from ${body.sender.email}`,
     );
 
     try {
@@ -103,7 +105,7 @@ export class BrevoService {
     };
 
     this.logger.log(
-      `Sending raw Brevo email "${payload.subject}" to ${payload.to.map((r) => r.email).join(', ')}`,
+      `Sending raw Brevo email "${payload.subject}" to ${this.maskedRecipients(payload.to)}`,
     );
 
     try {
@@ -143,5 +145,10 @@ export class BrevoService {
         { error: (error as Error).message },
       );
     }
+  }
+
+  /** Recipients for log lines: never the full address. */
+  private maskedRecipients(recipients: BrevoEmailRecipient[]): string {
+    return recipients.map((r) => maskEmailForLog(r.email)).join(', ');
   }
 }
