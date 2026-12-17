@@ -4,3 +4,8 @@ export const STATUS_UNDO_WINDOW_MS = 60 * 1000;
 export const NOTHING_TO_UNDO_MESSAGE = 'There is no status change to undo.';
 export const UNDO_WINDOW_PASSED_MESSAGE =
   'This status change can no longer be undone.';
+
+/** Note body length (T4); the table has the same CHECK. */
+export const NOTE_BODY_MIN_LENGTH = 1;
+export const NOTE_BODY_MAX_LENGTH = 5000;
+export const NOTE_NOT_FOUND_MESSAGE = 'Note not found';

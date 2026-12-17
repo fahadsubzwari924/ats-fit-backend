@@ -5,6 +5,7 @@ import { JobApplication } from '../../database/entities/job-application.entity';
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
 import { User } from '../../database/entities/user.entity';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 describe('JobApplicationService archived rows (T2)', () => {
   const userId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -33,6 +34,10 @@ describe('JobApplicationService archived rows (T2)', () => {
     const module = await Test.createTestingModule({
       providers: [
         JobApplicationService,
+        {
+          provide: JobApplicationNoteService,
+          useValue: { recordLegacyNotesField: jest.fn() },
+        },
         {
           provide: getRepositoryToken(JobApplication),
           useValue: { createQueryBuilder: jest.fn(() => queryBuilder) },

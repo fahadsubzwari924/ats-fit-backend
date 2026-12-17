@@ -8,6 +8,7 @@ import {
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
 import { User } from '../../database/entities/user.entity';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 describe('JobApplicationService', () => {
   let service: JobApplicationService;
@@ -41,6 +42,10 @@ describe('JobApplicationService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JobApplicationService,
+        {
+          provide: JobApplicationNoteService,
+          useValue: { recordLegacyNotesField: jest.fn() },
+        },
         {
           provide: getRepositoryToken(JobApplication),
           useValue: { createQueryBuilder },

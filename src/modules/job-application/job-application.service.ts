@@ -34,6 +34,7 @@ import { appendStatusHistoryIfChanged } from './services/job-application-status-
 import { resolveStatusEffectiveAt } from './utils/status-history-entry.builder';
 import type { IJobApplicationStatusHistoryEntry } from './interfaces/job-application-status-history.interface';
 import type { ITrackTailoringApplication } from './interfaces/track-tailoring-application.interface';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 const JOB_APPLICATION_LIST_SORT_COLUMNS = new Set([
   'created_at',
@@ -90,6 +91,7 @@ export class JobApplicationService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly fieldSelectionService: FieldSelectionService,
+    private readonly noteService: JobApplicationNoteService,
   ) {}
 
   /**
@@ -169,7 +171,6 @@ export class JobApplicationService {
         contact_phone: data.contact_phone,
         contacts: data.contacts,
         cover_letter: data.cover_letter,
-        notes: data.notes,
         attachments: data.attachments,
         status_history: initialHistory,
         metadata: this.buildJobApplicationMetadata(
@@ -180,6 +181,11 @@ export class JobApplicationService {
 
       const savedJobApplication =
         await this.jobApplicationRepository.save(jobApplication);
+      await this.noteService.recordLegacyNotesField(
+        savedJobApplication.id,
+        data.user_id,
+        data.notes,
+      );
 
       this.logger.log(
         `Job application created successfully with ID: ${savedJobApplication.id}`,
@@ -383,8 +389,10 @@ export class JobApplicationService {
         dateFields.applied_at ?? application.applied_at,
       );
 
+      // `notes` is the old single-note field: it becomes a dated note (T4).
+      const { notes: legacyNotes, ...fieldUpdates } = data;
       Object.assign(application, {
-        ...data,
+        ...fieldUpdates,
         ...dateFields,
         metadata: mergedMetadata,
         status_history: nextStatusHistory,
@@ -392,6 +400,11 @@ export class JobApplicationService {
 
       const updatedApplication =
         await this.jobApplicationRepository.save(application);
+      await this.noteService.recordLegacyNotesField(
+        id,
+        userContext.userId,
+        legacyNotes,
+      );
       this.logger.log(`Job application updated successfully: ${id}`);
       return updatedApplication;
     } catch (error) {

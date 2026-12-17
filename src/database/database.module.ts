@@ -24,6 +24,7 @@ import {
   BatchTailoringJob,
   ResumeReplacementAudit,
   JobApplicationInterview,
+  JobApplicationNote,
 } from './entities';
 
 @Module({
@@ -67,6 +68,7 @@ import {
             BatchTailoringJob,
             ResumeReplacementAudit,
             JobApplicationInterview,
+            JobApplicationNote,
           ],
           synchronize: false,
           logging: process.env.NODE_ENV !== 'production',

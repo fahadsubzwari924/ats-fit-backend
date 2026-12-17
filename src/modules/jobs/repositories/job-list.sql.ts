@@ -68,3 +68,20 @@ export const ACTIVE_RUNS_SQL = (scopeSql: string): string => `
      AND bj.state = ANY($3)
      AND bj.created_at > LOCALTIMESTAMP - make_interval(mins => $4)
    ORDER BY bj.job_application_id, bj.created_at DESC`;
+
+/**
+ * $1 user id, $2 preview length. Newest note per job (cut to the preview
+ * length) with the job's note count, in one pass.
+ */
+export const NOTE_SUMMARIES_SQL = (scopeSql: string): string => `
+  SELECT DISTINCT ON (n.job_application_id)
+         n.job_application_id AS "jobApplicationId",
+         n.id,
+         LEFT(n.body, $2) AS body,
+         char_length(n.body) > $2 AS "isTruncated",
+         n.created_at AS "createdAt",
+         COUNT(*) OVER (PARTITION BY n.job_application_id)::int AS "notesCount"
+    FROM job_application_notes n
+    JOIN job_applications ja ON ja.id = n.job_application_id
+   WHERE ja.user_id = $1${scopeSql}
+   ORDER BY n.job_application_id, n.created_at DESC, n.id DESC`;

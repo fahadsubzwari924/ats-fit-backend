@@ -3,6 +3,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { JobApplicationController } from './job-application.controller';
 import { JobApplicationInterviewController } from './controllers/job-application-interview.controller';
 import { JobApplicationStatusController } from './controllers/job-application-status.controller';
+import { JobApplicationNoteController } from './controllers/job-application-note.controller';
+import { JobApplicationNoteService } from './services/job-application-note.service';
+import { JobApplicationNote } from '../../database/entities/job-application-note.entity';
 import { JobApplicationService } from './job-application.service';
 import { JobApplicationInterviewService } from './services/job-application-interview.service';
 import { JobTailoringLinkService } from './services/job-tailoring-link.service';
@@ -21,6 +24,7 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
     TypeOrmModule.forFeature([
       JobApplication,
       JobApplicationInterview,
+      JobApplicationNote,
       ResumeGeneration,
       User,
     ]),
@@ -30,6 +34,7 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
     JobApplicationController,
     JobApplicationInterviewController,
     JobApplicationStatusController,
+    JobApplicationNoteController,
   ],
   providers: [
     JobApplicationService,
@@ -38,12 +43,15 @@ import { FieldSelectionService } from '../../shared/services/field-selection.ser
     JobApplicationStatusService,
     JobApplicationArchiveService,
     JobApplicationResponseService,
+    JobApplicationNoteService,
     FieldSelectionService,
   ],
   exports: [
     JobApplicationService,
     JobApplicationInterviewService,
     JobTailoringLinkService,
+    JobApplicationNoteService,
+    JobApplicationResponseService,
   ],
 })
 export class JobApplicationModule {}

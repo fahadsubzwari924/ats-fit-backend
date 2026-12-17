@@ -10,6 +10,7 @@ import {
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
 import { User } from '../../database/entities/user.entity';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 describe('JobApplicationService (create paths)', () => {
   const userId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -43,6 +44,10 @@ describe('JobApplicationService (create paths)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JobApplicationService,
+        {
+          provide: JobApplicationNoteService,
+          useValue: { recordLegacyNotesField: jest.fn() },
+        },
         {
           provide: getRepositoryToken(JobApplication),
           useValue: jobApplicationRepository,

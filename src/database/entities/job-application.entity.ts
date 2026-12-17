@@ -205,7 +205,12 @@ export class JobApplication {
   @Column({ type: 'text', nullable: true })
   cover_letter: string;
 
-  @Column({ type: 'text', nullable: true })
+  /**
+   * Legacy single note. Since T4 notes live in `job_application_notes`; the
+   * column is emptied by that migration and never written (insert/update
+   * off). Responses fill this property with the latest note's body.
+   */
+  @Column({ type: 'text', nullable: true, insert: false, update: false })
   notes: string;
 
   // ── Interview & follow-up ────────────────────────────────────

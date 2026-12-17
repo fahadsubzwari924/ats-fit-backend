@@ -8,7 +8,7 @@ import type {
 export class JobListResponseDto {
   @ApiProperty({
     description:
-      'Jobs on this page: id, jobPosition, companyName, jobUrl, workMode, location, status, stage, dates, fit, latestGeneration, nextInterview, lastInterview, activeRun, needsYou, nextStep, nextStepAt',
+      'Jobs on this page: id, jobPosition, companyName, jobUrl, workMode, location, status, stage, dates, fit, latestGeneration, nextInterview, lastInterview, activeRun, notesCount, latestNote {id, body (first 280 chars), isTruncated, createdAt}, needsYou, nextStep, nextStepAt',
     isArray: true,
     type: Object,
   })

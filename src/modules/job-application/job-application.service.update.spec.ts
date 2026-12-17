@@ -8,6 +8,7 @@ import {
 import { ResumeGeneration } from '../../database/entities/resume-generations.entity';
 import { User } from '../../database/entities/user.entity';
 import { FieldSelectionService } from '../../shared/services/field-selection.service';
+import { JobApplicationNoteService } from './services/job-application-note.service';
 
 describe('JobApplicationService.updateJobApplication applied_at', () => {
   const userId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -15,6 +16,7 @@ describe('JobApplicationService.updateJobApplication applied_at', () => {
   const existingDate = new Date('2025-12-01T00:00:00.000Z');
 
   let service: JobApplicationService;
+  let recordLegacyNotesField: jest.Mock;
   let storedRow: Partial<JobApplication>;
 
   const buildRow = (
@@ -30,6 +32,7 @@ describe('JobApplicationService.updateJobApplication applied_at', () => {
 
   beforeEach(async () => {
     storedRow = buildRow(ApplicationStatus.WISHLIST, null);
+    recordLegacyNotesField = jest.fn();
     const queryBuilder = {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -40,6 +43,10 @@ describe('JobApplicationService.updateJobApplication applied_at', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JobApplicationService,
+        {
+          provide: JobApplicationNoteService,
+          useValue: { recordLegacyNotesField },
+        },
         {
           provide: getRepositoryToken(JobApplication),
           useValue: {
@@ -98,5 +105,19 @@ describe('JobApplicationService.updateJobApplication applied_at', () => {
     );
 
     expect(updated.applied_at ?? null).toBeNull();
+  });
+
+  it('turns the old notes field into a dated note instead of writing the column', async () => {
+    const updated = await service.updateJobApplication(
+      applicationId,
+      { notes: 'Ask about the team' },
+      { userId },
+    );
+    expect(updated.notes).toBeUndefined();
+    expect(recordLegacyNotesField).toHaveBeenCalledWith(
+      applicationId,
+      userId,
+      'Ask about the team',
+    );
   });
 });

@@ -33,7 +33,7 @@ import {
   JobApplicationTagsResponseDto,
 } from './dtos/job-application-response.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
-import { mapJobApplicationToResponse } from './mappers/job-application-response.mapper';
+import { JobApplicationResponseService } from './services/job-application-response.service';
 import { RequestWithUserContext } from '../../shared/interfaces/request-user.interface';
 import { SelectFields } from '../../shared/decorators/select-fields.decorator';
 
@@ -44,7 +44,10 @@ import { SelectFields } from '../../shared/decorators/select-fields.decorator';
 export class JobApplicationController {
   private readonly logger = new Logger(JobApplicationController.name);
 
-  constructor(private readonly jobApplicationService: JobApplicationService) {}
+  constructor(
+    private readonly jobApplicationService: JobApplicationService,
+    private readonly responseService: JobApplicationResponseService,
+  ) {}
 
   @Post()
   async createJobApplication(
@@ -59,7 +62,7 @@ export class JobApplicationController {
         user_id: userContext?.userId,
         ...dto,
       });
-    return mapJobApplicationToResponse(jobApplication);
+    return this.responseService.toResponse(jobApplication);
   }
 
   @Get()
@@ -110,7 +113,7 @@ export class JobApplicationController {
       });
 
     return {
-      applications: applications.map((app) => mapJobApplicationToResponse(app)),
+      applications: await this.responseService.toResponses(applications),
       total,
       count: applications.length,
       offset: query.offset || 0,
@@ -195,7 +198,7 @@ export class JobApplicationController {
       fields,
     );
 
-    return mapJobApplicationToResponse(application);
+    return this.responseService.toResponse(application);
   }
 
   @Put(':id')
@@ -231,7 +234,7 @@ export class JobApplicationController {
       { ...dto },
       { userId: userContext?.userId },
     );
-    return mapJobApplicationToResponse(application);
+    return this.responseService.toResponse(application);
   }
 
   @Delete(':id')

@@ -20,9 +20,11 @@ import type {
   JobLatestGeneration,
   JobListItem,
   JobMatchScore,
+  JobNoteSummary,
 } from '../interfaces/job-list-item.interface';
 
 const NO_INTERVIEWS: JobInterviewSummary = { next: null, last: null };
+const NO_NOTES: JobNoteSummary = { count: 0, latest: null };
 
 /**
  * A check that could not run (verdict `unavailable`, score 0) or whose model
@@ -70,6 +72,7 @@ export function buildJobListItem(
   interviews: JobInterviewSummary | undefined,
   activeRun: JobActiveRunRow | undefined,
   now: Date,
+  notes: JobNoteSummary = NO_NOTES,
 ): JobListItem {
   const stage = jobStageOf(row.status);
   const { next, last } = interviews ?? NO_INTERVIEWS;
@@ -107,6 +110,8 @@ export function buildJobListItem(
     nextInterview: next,
     lastInterview: last,
     activeRun: activeRun ? toActiveRun(activeRun) : null,
+    notesCount: notes.count,
+    latestNote: notes.latest,
     ...decision,
   };
 }

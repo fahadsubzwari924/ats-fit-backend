@@ -60,3 +60,13 @@ export interface JobActiveRunRow {
   state: BatchJobState;
   stage: TailoringStage | null;
 }
+
+/** The newest note of a job with the job's note count. */
+export interface JobNoteRow {
+  jobApplicationId: string;
+  id: string;
+  body: string;
+  isTruncated: boolean;
+  createdAt: Date;
+  notesCount: number;
+}

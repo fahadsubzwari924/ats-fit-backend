@@ -25,7 +25,7 @@ export const JOB_NOT_FOUND_MESSAGE = 'Job not found';
  * Needs-you and next-step rules depend on interviews, runs and dates, so they
  * are computed in memory over a light projection of all the user's jobs (a
  * few hundred rows at most), which keeps filtering, `sort=next_step`, totals
- * and stats correct across pages. Three queries per request, no N+1.
+ * and stats correct across pages. Four queries per request, no N+1.
  */
 @Injectable()
 export class JobListService {
@@ -79,9 +79,10 @@ export class JobListService {
   ): Promise<JobListItem[]> {
     const rows = await this.jobListRepository.findJobRows(userId, scope);
     if (!rows.length) return [];
-    const [interviews, activeRuns] = await Promise.all([
+    const [interviews, activeRuns, notes] = await Promise.all([
       this.jobListRepository.findInterviewSummaries(userId, scope, now),
       this.jobListRepository.findActiveRuns(userId, scope),
+      this.jobListRepository.findNoteSummaries(userId, scope),
     ]);
     return rows.map((row) =>
       buildJobListItem(
@@ -89,6 +90,7 @@ export class JobListService {
         interviews.get(row.id),
         activeRuns.get(row.id),
         now,
+        notes.get(row.id),
       ),
     );
   }

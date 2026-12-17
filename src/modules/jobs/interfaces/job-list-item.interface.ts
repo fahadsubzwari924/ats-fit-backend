@@ -46,6 +46,19 @@ export interface JobInterviewSummary {
   last: JobLastInterview | null;
 }
 
+/** The newest note, cut to `LATEST_NOTE_PREVIEW_LENGTH` characters. */
+export interface JobLatestNote {
+  id: string;
+  body: string;
+  isTruncated: boolean;
+  createdAt: Date;
+}
+
+export interface JobNoteSummary {
+  count: number;
+  latest: JobLatestNote | null;
+}
+
 export interface JobActiveRun {
   batchJobId: string;
   /** The tailoring run (`GET /resume-tailoring/runs/:runId`). */
@@ -82,6 +95,8 @@ export interface JobListItem {
   nextInterview: JobNextInterview | null;
   lastInterview: JobLastInterview | null;
   activeRun: JobActiveRun | null;
+  notesCount: number;
+  latestNote: JobLatestNote | null;
   needsYou: boolean;
   nextStep: JobNextStep;
   nextStepAt: Date | null;
