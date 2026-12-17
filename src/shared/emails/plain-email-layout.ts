@@ -9,12 +9,15 @@ import { escapeHtml } from '../utils/html-escape.util';
 export function buildPlainEmailHtml(content: PlainEmailContent): string {
   const signOff = content.signOff ?? PLAIN_EMAIL_DEFAULT_SIGN_OFF;
   return `
+    <div style="${PLAIN_EMAIL_STYLES.PAGE}">
     <div style="${PLAIN_EMAIL_STYLES.WRAPPER}">
+      <p style="${PLAIN_EMAIL_STYLES.WORDMARK}">Tairly<span style="${PLAIN_EMAIL_STYLES.WORDMARK_DOT}"></span></p>
       <div style="${PLAIN_EMAIL_STYLES.CARD}">
         <h1 style="${PLAIN_EMAIL_STYLES.HEADING}">${escapeHtml(content.heading)}</h1>
         ${content.bodyHtml}
         <p style="${PLAIN_EMAIL_STYLES.SIGN_OFF}">${escapeHtml(signOff)}</p>
       </div>
+    </div>
     </div>
   `;
 }
