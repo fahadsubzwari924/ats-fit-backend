@@ -17,12 +17,15 @@ export class ResumeFileRepository {
     private readonly resumeRepo: Repository<Resume>,
   ) {}
 
+  /** Newest active file (filtered on the FK column: no join with users). */
   findActiveFile(userId: string): Promise<StoredResumeFileRef | null> {
-    return this.resumeRepo.findOne({
-      select: FILE_COLUMNS,
-      where: { user: { id: userId }, isActive: true },
-      order: { createdAt: 'DESC' },
-    });
+    return this.resumeRepo
+      .createQueryBuilder('resume')
+      .select(FILE_COLUMNS.map((column) => `resume.${column}`))
+      .where('resume.user_id = :userId', { userId })
+      .andWhere('resume.isActive = :isActive', { isActive: true })
+      .orderBy('resume.createdAt', 'DESC')
+      .getOne();
   }
 
   /** An archived extract of the user not yet past retention (id and file link only). */
