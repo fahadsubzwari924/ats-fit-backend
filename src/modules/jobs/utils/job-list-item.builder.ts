@@ -1,5 +1,8 @@
 import { ApplicationStatus } from '../../../database/entities/job-application.entity';
-import { resolveFitBand } from '../../job-relevance/utils/fit-band.util';
+import {
+  fitScoreOf,
+  resolveFitBand,
+} from '../../job-relevance/utils/fit-band.util';
 import { VERDICT_BY_BAND } from '../../job-relevance/constants/fit-band.constants';
 import { toWholeMatchScore } from '../../../shared/utils/whole-match-score.util';
 import { jobStageOf } from '../constants/job-stage.constants';
@@ -25,15 +28,16 @@ const NO_INTERVIEWS: JobInterviewSummary = { next: null, last: null };
  */
 function toFit(row: JobListRow): JobFitSummary | null {
   if (row.fitScore === null || row.fitVerdict === null) return null;
-  const bandInfo = resolveFitBand({
+  const source = {
     score: row.fitScore,
     verdict: row.fitVerdict,
     engine: row.fitEngine,
     techStackLabel: row.fitTechStackLabel,
-  });
+  };
+  const bandInfo = resolveFitBand(source);
   if (!bandInfo) return null;
   return {
-    score: Math.round(row.fitScore),
+    score: Math.round(fitScoreOf(source)),
     ...bandInfo,
     verdict: VERDICT_BY_BAND[bandInfo.band],
   };

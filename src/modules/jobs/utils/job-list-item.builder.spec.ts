@@ -135,6 +135,15 @@ describe('buildJobListItem', () => {
       ).toBe(ScoreBand.NOT_RECOMMENDED);
     });
 
+    it('a stored mismatch fit from before the cap shows 64', () => {
+      expect(
+        fitOf({
+          fitScore: 90,
+          fitTechStackLabel: JobRelevanceDimensionLabel.MISMATCH,
+        }),
+      ).toMatchObject({ score: 64, band: ScoreBand.NOT_RECOMMENDED });
+    });
+
     it('a fit whose model failed shows as no fit', () => {
       expect(
         fitOf({ fitScore: 50, fitEngine: JobRelevanceEngine.FALLBACK }),

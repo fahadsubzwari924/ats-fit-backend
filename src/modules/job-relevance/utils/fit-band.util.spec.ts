@@ -3,7 +3,12 @@ import { JobRelevanceDimensionLabel } from '../enums/job-relevance-dimension-lab
 import { JobRelevanceEngine } from '../enums/job-relevance-engine.enum';
 import { JobRelevanceVerdict } from '../enums/job-relevance-verdict.enum';
 import type { JobRelevanceResult } from '../interfaces/job-relevance.interface';
-import { isLowFit, resolveFitBand, withFitBand } from './fit-band.util';
+import {
+  fitBandSourceOf,
+  isLowFit,
+  resolveFitBand,
+  withFitBand,
+} from './fit-band.util';
 
 function fit(overrides: Partial<JobRelevanceResult> = {}): JobRelevanceResult {
   const dim = { score: 70, label: JobRelevanceDimensionLabel.ALIGNED };
@@ -69,6 +74,40 @@ describe('isLowFit', () => {
     expect(
       isLowFit(fit({ score: 50, engine: JobRelevanceEngine.FALLBACK })),
     ).toBe(false);
+  });
+});
+
+function mismatchFit(score: number): JobRelevanceResult {
+  const result = fit({ score });
+  const techStack = { score: 30, label: JobRelevanceDimensionLabel.MISMATCH };
+  result.dimensions = { ...result.dimensions, techStack };
+  return result;
+}
+
+describe('tech-stack Mismatch cap', () => {
+  it('90 + Mismatch → 64 · Not recommended', () => {
+    expect(withFitBand(mismatchFit(90))).toMatchObject({
+      score: 64,
+      band: ScoreBand.NOT_RECOMMENDED,
+      bandLabel: 'Not recommended',
+      verdict: JobRelevanceVerdict.LOW,
+    });
+  });
+
+  it('63 + Mismatch stays 63', () => {
+    expect(withFitBand(mismatchFit(63)).score).toBe(63);
+  });
+
+  it('is applied on read to a stored, uncapped fit and is idempotent', () => {
+    const once = withFitBand(mismatchFit(88));
+    expect(withFitBand(once)).toEqual(once);
+    expect(resolveFitBand(fitBandSourceOf(mismatchFit(88)))?.band).toBe(
+      ScoreBand.NOT_RECOMMENDED,
+    );
+  });
+
+  it('leaves the score alone without a Mismatch', () => {
+    expect(withFitBand(fit({ score: 90 })).score).toBe(90);
   });
 });
 
