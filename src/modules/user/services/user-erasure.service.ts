@@ -29,7 +29,15 @@ export class UserErasureService {
 
   constructor(private readonly dataSource: DataSource) {}
 
-  /** Refuses (409 CANCEL_PRO_FIRST) while Pro renews, retries or is paused. */
+  /**
+   * 409 CANCEL_PRO_FIRST while Pro renews or retries a payment. Checked
+   * before anything is cancelled at Creem, and again inside the erasure.
+   */
+  assertDeletable(userId: string): Promise<void> {
+    return this.assertNoRenewingPro(this.dataSource.manager, userId);
+  }
+
+  /** Refuses (409 CANCEL_PRO_FIRST) while Pro renews or retries a payment. */
   async eraseAccount(userId: string): Promise<ErasedAccount> {
     const erased = await this.dataSource.transaction(async (manager) => {
       const account = await this.lockAccount(manager, userId);

@@ -4,17 +4,20 @@ import { SubscriptionStatus } from '../../modules/subscription/enums/subscriptio
 export const ACCOUNT_DELETION_CONFIRMATION = 'DELETE';
 
 /**
- * Subscription states that still charge or can charge again, so the account
- * can't be deleted until Pro is cancelled: renewing, retrying a failed
- * payment, or paused (it can be resumed). A cancelled Pro with paid days
- * left (`scheduled_cancel`) does not block: those days end with the account.
+ * Subscription states that still charge, so the account can't be deleted
+ * until Pro is cancelled: renewing, or retrying a failed payment. A
+ * cancelled Pro with paid days left (`scheduled_cancel`) does not block:
+ * those days end with the account. A paused Pro does not block either: the
+ * deletion cancels it at Creem first (`PausedProCancellationService`).
  */
 export const SUBSCRIPTION_STATUSES_BLOCKING_DELETION: readonly SubscriptionStatus[] =
-  [
-    SubscriptionStatus.ACTIVE,
-    SubscriptionStatus.PAST_DUE,
-    SubscriptionStatus.PAUSED,
-  ];
+  [SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE];
+
+/** Creem statuses that mean the subscription can never charge again. */
+export const CREEM_CLOSED_SUBSCRIPTION_STATUSES: readonly string[] = [
+  'canceled',
+  'expired',
+];
 
 /**
  * Taken first by the erasure transaction. A writer that holds

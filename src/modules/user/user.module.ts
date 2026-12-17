@@ -45,6 +45,8 @@ import { AccountDeletionService } from './services/account-deletion.service';
 import { UserErasureService } from './services/user-erasure.service';
 import { AccountFilePurgeService } from './services/account-file-purge.service';
 import { AccountDeletedEmailService } from './services/account-deleted-email.service';
+import { PausedProCancellationService } from './services/paused-pro-cancellation.service';
+import { CreemService } from '../subscription/externals/services/creem.service';
 
 @Module({
   imports: [
@@ -99,6 +101,10 @@ import { AccountDeletedEmailService } from './services/account-deleted-email.ser
     UserErasureService,
     AccountFilePurgeService,
     AccountDeletedEmailService,
+    PausedProCancellationService,
+    // Own instance: SubscriptionModule imports UserModule, so importing it
+    // back would be circular. CreemService holds only a lazy SDK client.
+    CreemService,
   ],
   exports: [UserService],
 })

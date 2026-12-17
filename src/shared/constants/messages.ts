@@ -14,6 +14,8 @@ export const MESSAGES = {
     'Your Pro plan is still active. You can subscribe again once your current plan ends.',
   CANCEL_PRO_FIRST:
     'Your Pro plan is still active and will renew. Cancel Pro first, then delete your account.',
+  PAUSED_PRO_CANCEL_FAILED:
+    "We couldn't close your paused Pro plan, so your account wasn't deleted. Please try again in a few minutes.",
   NO_PAYMENT_ACCOUNT:
     "You haven't made any payments yet, so there's no billing to manage.",
 };
