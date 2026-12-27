@@ -33,6 +33,7 @@ import { JobListSort } from './enums/job-list-sort.enum';
 import { JOB_LIST_DEFAULT_LIMIT } from './constants/job-list.constants';
 import type { JobListFilters } from './interfaces/job-list-filters.interface';
 import type { JobWithFit } from './interfaces/job-fit-outcome.interface';
+import type { JobListItem } from './interfaces/job-list-item.interface';
 
 /**
  * Jobs = `job_applications` rows; the job page id is the application id.
@@ -66,6 +67,21 @@ export class JobsController {
       request.userContext.userId,
       this.toFilters(query),
     );
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary:
+      'One job for the job page (same shape as a GET /jobs item: fit, latest tailored resume, active run, next step)',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'The job, like a GET /jobs item' })
+  @ApiResponse({ status: 404, description: 'Job not found' })
+  async getJob(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithUserContext,
+  ): Promise<JobListItem> {
+    return this.jobListService.getJob(request.userContext.userId, id);
   }
 
   @Post()
