@@ -57,6 +57,23 @@ export class JobListService {
     };
   }
 
+  /** One of the user's jobs, archived ones included (the job page). */
+  async getJob(
+    userId: string,
+    jobId: string,
+    now: Date = new Date(),
+  ): Promise<JobListItem> {
+    const [job] = await this.loadItems(
+      userId,
+      { includeArchived: true, jobId },
+      now,
+    );
+    if (!job) {
+      throw new NotFoundException(JOB_NOT_FOUND_MESSAGE, ERROR_CODES.NOT_FOUND);
+    }
+    return job;
+  }
+
   /** The user's job a generation was made for (letter and result screens). */
   async getJobByGeneration(
     userId: string,
